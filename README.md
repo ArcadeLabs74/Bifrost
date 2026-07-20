@@ -1,10 +1,16 @@
-# Bifrost
+<p align="center">
+  <img src="./assets/readme/hero.svg" width="100%" alt="Bifrost — Minecraft Java Server Manager for Android. Turn your phone into a server your friends can join online.">
+</p>
 
-![Android](https://img.shields.io/badge/Android-5.0%2B-green?logo=android&logoColor=white&style=flat-square)
-![License](https://img.shields.io/badge/License-GPL--3.0-orange?style=flat-square)
-![GitHub Release](https://img.shields.io/github/v/release/GopikChenth/Bifrost?style=flat-square&color=blue)
-![GitHub Stars](https://img.shields.io/github/stars/GopikChenth/Bifrost?style=flat-square&color=yellow)
-![Downloads](https://img.shields.io/github/downloads/GopikChenth/Bifrost/total?style=flat-square&color=blueviolet)
+<p align="center">
+  <img src="https://img.shields.io/badge/Android-5.0%2B-green?logo=android&logoColor=white&style=flat-square" alt="Android 5.0+">
+  <img src="https://img.shields.io/badge/License-GPL--3.0-orange?style=flat-square" alt="License GPL-3.0">
+  <img src="https://img.shields.io/github/v/release/GopikChenth/Bifrost?style=flat-square&color=blue" alt="GitHub Release">
+  <img src="https://img.shields.io/github/stars/GopikChenth/Bifrost?style=flat-square&color=yellow" alt="GitHub Stars">
+  <img src="https://img.shields.io/github/downloads/GopikChenth/Bifrost/total?style=flat-square&color=blueviolet" alt="Downloads">
+</p>
+
+<br>
 
 Bifrost is a Minecraft Java server manager for Android.
 
@@ -12,7 +18,11 @@ It lets you create a server, run it from your phone, manage the world, and share
 
 If you just want to start a world with friends and keep control of the files yourself, this app is built for that.
 
-## How It Works
+---
+
+<p align="center">
+  <img src="./assets/readme/section-how-it-works.svg" width="100%" alt="Section: How It Works">
+</p>
 
 When you create a server Bifrost will download the need files and create server folder on your phone.
 
@@ -22,7 +32,11 @@ For local play, friends on the same Wi-Fi can join using your phone's local addr
 
 For online play, you need a tunnel. Thats where Playit.gg comes in.
 
-## Why Playit.gg Is Needed
+---
+
+<p align="center">
+  <img src="./assets/readme/section-playit.svg" width="100%" alt="Section: Why Playit.gg Is Needed">
+</p>
 
 Playit.gg allow you to play with your friends. Your phone keeps running the Minecraft server locally, and Playit gives you a public address that your friends can use to join.
 
@@ -31,7 +45,15 @@ You only need to set it up once for a server.
 In monkey terms,
 Server sends packet to playit -> Playit send packet to friend -> Now Friend send packet to playit -> Playit send packet to server -> All Happy
 
-## Setting Up Playit.gg
+<p align="center">
+  <img src="./assets/readme/workflow.svg" width="100%" alt="Connection flow: Your Server → Playit.gg relay → Friend, bidirectional, no port forwarding required">
+</p>
+
+---
+
+<p align="center">
+  <img src="./assets/readme/section-setup.svg" width="100%" alt="Section: Setting Up Playit.gg">
+</p>
 
 These steps use the Playit desktop app. You will use it to create the tunnel, then your friends can join with the tunnel address.
 
@@ -145,7 +167,12 @@ Battery optimization also matters. Some Android phones are aggressive about stop
 - Keep backups before replacing or regenerating a world.
 - Playit.gg is separate from Bifrost. Bifrost runs the server; Playit provides the public tunnel address.
 - There will a warning when you try to login in with google account. Don't worry about the warning click advanced and continue with login process.
-## Development & Building
+
+---
+
+<p align="center">
+  <img src="./assets/readme/section-development.svg" width="100%" alt="Section: Development and Building">
+</p>
 
 ### Prerequisites
 - Flutter SDK (stable channel, matching version in `.github/workflows/release.yml`)

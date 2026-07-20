@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1200" height="130" viewBox="0 0 1200 130"
+     role="img" aria-labelledby="s4-title">
+  <title id="s4-title">Development and Building</title>
+  <defs>
+    <linearGradient id="rainbow-h4" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%"   stop-color="#3FB950"/>
+      <stop offset="100%" stop-color="#58A6FF"/>
+    </linearGradient>
+    <linearGradient id="bg-fade-h4" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%"   stop-color="#161B22"/>
+      <stop offset="60%"  stop-color="#161B22"/>
+      <stop offset="100%" stop-color="#0D1117"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="130" rx="12" fill="url(#bg-fade-h4)"/>
+  <rect width="1200" height="130" rx="12" fill="none" stroke="#21262D" stroke-width="1"/>
+
+  <!-- Green left accent bar (Flutter/build) -->
+  <rect x="0" y="0" width="4" height="130" rx="2" fill="url(#rainbow-h4)"/>
+
+  <!-- Section label -->
+  <text x="36" y="48"
+        font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+        font-size="11" letter-spacing="3" font-weight="500"
+        fill="#8B949E">SECTION 04</text>
+
+  <!-- Section title -->
+  <text x="36" y="96"
+        font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+        font-size="42" font-weight="700" letter-spacing="-0.5"
+        fill="#E6EDF3">Development &amp; Building</text>
+
+  <!-- Right: terminal command fragment -->
+  <g transform="translate(820, 40)">
+    <rect x="0" y="0" width="314" height="52" rx="6" fill="#0D1117" stroke="#30363D" stroke-width="1"/>
+    <!-- Terminal dots -->
+    <circle cx="14" cy="14" r="5" fill="#DA3B43" opacity="0.7"/>
+    <circle cx="30" cy="14" r="5" fill="#E3B341" opacity="0.7"/>
+    <circle cx="46" cy="14" r="5" fill="#3FB950" opacity="0.7"/>
+    <!-- Command text -->
+    <text x="14" y="40"
+          font-family="ui-monospace, 'SFMono-Regular', Menlo, monospace"
+          font-size="12" fill="#8B949E">$  </text>
+    <text x="36" y="40"
+          font-family="ui-monospace, 'SFMono-Regular', Menlo, monospace"
+          font-size="12" fill="#3FB950">flutter build apk --release</text>
+  </g>
+
+</svg>

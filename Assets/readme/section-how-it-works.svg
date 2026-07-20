@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1200" height="130" viewBox="0 0 1200 130"
+     role="img" aria-labelledby="s1-title">
+  <title id="s1-title">How It Works</title>
+  <defs>
+    <linearGradient id="rainbow-h1" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%"   stop-color="#DA3B43"/>
+      <stop offset="33%"  stop-color="#3FB950"/>
+      <stop offset="66%"  stop-color="#58A6FF"/>
+      <stop offset="100%" stop-color="#8957E5"/>
+    </linearGradient>
+    <linearGradient id="bg-fade-h1" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%"   stop-color="#161B22"/>
+      <stop offset="60%"  stop-color="#161B22"/>
+      <stop offset="100%" stop-color="#0D1117"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1200" height="130" rx="12" fill="url(#bg-fade-h1)"/>
+  <rect width="1200" height="130" rx="12" fill="none" stroke="#21262D" stroke-width="1"/>
+
+  <!-- Rainbow left accent bar -->
+  <rect x="0" y="0" width="4" height="130" rx="2" fill="url(#rainbow-h1)"/>
+
+  <!-- Section label -->
+  <text x="36" y="48"
+        font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+        font-size="11" letter-spacing="3" font-weight="500"
+        fill="#8B949E">SECTION 01</text>
+
+  <!-- Section title -->
+  <text x="36" y="96"
+        font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+        font-size="42" font-weight="700" letter-spacing="-0.5"
+        fill="#E6EDF3">How It Works</text>
+
+  <!-- Right side: server state indicators — the real motif of Bifrost -->
+  <!-- States: Starting → Running → Stopping → Stopped -->
+  <g transform="translate(730, 38)" font-family="ui-monospace, 'SFMono-Regular', Menlo, monospace" font-size="12">
+    <!-- Starting -->
+    <circle cx="8" cy="8" r="5" fill="none" stroke="#E3B341" stroke-width="1.5"/>
+    <text x="20" y="13" fill="#8B949E">Starting</text>
+    <!-- Running -->
+    <circle cx="108" cy="8" r="5" fill="#3FB950"/>
+    <text x="120" y="13" fill="#3FB950">Running</text>
+    <!-- Stopping -->
+    <circle cx="208" cy="8" r="5" fill="none" stroke="#DA3B43" stroke-width="1.5" stroke-dasharray="3,2"/>
+    <text x="220" y="13" fill="#8B949E">Stopping</text>
+    <!-- Stopped -->
+    <circle cx="316" cy="8" r="5" fill="#8B949E"/>
+    <text x="328" y="13" fill="#8B949E">Stopped</text>
+
+    <!-- Connecting arrows between states -->
+    <line x1="16" y1="8" x2="100" y2="8" stroke="#30363D" stroke-width="1" stroke-dasharray="3,2"/>
+    <line x1="116" y1="8" x2="200" y2="8" stroke="#30363D" stroke-width="1" stroke-dasharray="3,2"/>
+    <line x1="216" y1="8" x2="308" y2="8" stroke="#30363D" stroke-width="1" stroke-dasharray="3,2"/>
+
+    <!-- Port label -->
+    <text x="176" y="56"
+          text-anchor="middle"
+          fill="#30363D" font-size="11" letter-spacing="1">port :25565</text>
+  </g>
+
+</svg>

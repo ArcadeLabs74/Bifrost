@@ -44,10 +44,6 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
-# Local tooling
-.agents/
-agent/
-
 # Local secrets and machine-specific config
 .env
 .env.*
@@ -63,17 +59,7 @@ agent/
 /minecraft_servers/
 /world_backups/
 
-# Local Android runtime investigation assets
-/Amethyst-Android-3_openjdk/
-/Amethyst-Android-3_openjdk.zip
-/FoldCraftLauncher-main/
-/FoldCraftLauncher-main.zip
-/JRE-21/
-/JRE-21.zip
-
 # Local toolchains and docs (machine-specific)
-/JRE-21/
-/jr-21.zip
 /FILE_USAGE.md
 /.vscode/
 
@@ -82,3 +68,4 @@ agent/
 
 # Progress tracking
 /progress.md
+ArcadeLabs/
