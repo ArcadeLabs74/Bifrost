@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./assets/readme/hero.svg" width="100%" alt="Bifrost — Minecraft Java Server Manager for Android. Turn your phone into a server your friends can join online.">
+  <img src="./Assets/readme/hero.svg" width="100%" alt="Bifrost — Minecraft Java Server Manager for Android. Turn your phone into a server your friends can join online.">
 </p>
 
 <p align="center">
@@ -21,7 +21,7 @@ If you just want to start a world with friends and keep control of the files you
 ---
 
 <p align="center">
-  <img src="./assets/readme/section-how-it-works.svg" width="100%" alt="Section: How It Works">
+  <img src="./Assets/readme/section-how-it-works.svg" width="100%" alt="Section: How It Works">
 </p>
 
 When you create a server Bifrost will download the need files and create server folder on your phone.
@@ -35,7 +35,7 @@ For online play, you need a tunnel. Thats where Playit.gg comes in.
 ---
 
 <p align="center">
-  <img src="./assets/readme/section-playit.svg" width="100%" alt="Section: Why Playit.gg Is Needed">
+  <img src="./Assets/readme/section-playit.svg" width="100%" alt="Section: Why Playit.gg Is Needed">
 </p>
 
 Playit.gg allow you to play with your friends. Your phone keeps running the Minecraft server locally, and Playit gives you a public address that your friends can use to join.
@@ -46,13 +46,13 @@ In monkey terms,
 Server sends packet to playit -> Playit send packet to friend -> Now Friend send packet to playit -> Playit send packet to server -> All Happy
 
 <p align="center">
-  <img src="./assets/readme/workflow.svg" width="100%" alt="Connection flow: Your Server → Playit.gg relay → Friend, bidirectional, no port forwarding required">
+  <img src="./Assets/readme/workflow.svg" width="100%" alt="Connection flow: Your Server → Playit.gg relay → Friend, bidirectional, no port forwarding required">
 </p>
 
 ---
 
 <p align="center">
-  <img src="./assets/readme/section-setup.svg" width="100%" alt="Section: Setting Up Playit.gg">
+  <img src="./Assets/readme/section-setup.svg" width="100%" alt="Section: Setting Up Playit.gg">
 </p>
 
 These steps use the Playit desktop app. You will use it to create the tunnel, then your friends can join with the tunnel address.
@@ -171,35 +171,44 @@ Battery optimization also matters. Some Android phones are aggressive about stop
 ---
 
 <p align="center">
-  <img src="./assets/readme/section-development.svg" width="100%" alt="Section: Development and Building">
+  <img src="./Assets/readme/section-development.svg" width="100%" alt="Section: Development and Building">
 </p>
 
 ### Prerequisites
+
 - Flutter SDK (stable channel, matching version in `.github/workflows/release.yml`)
 - Android SDK & NDK
 - JDK 17
 
 ### 1. Standard Build
+
 To compile the standard release version of the application (includes Google Drive sync via Google Play Services):
+
 ```bash
 flutter pub get
 flutter build apk --release
 ```
 
 ### 2. Building for an Independent/FOSS System (GMS-Free)
-F-Droid and other FOSS (Free and Open Source Software) portals compile applications without any proprietary/closed-source Google libraries or services. 
+
+F-Droid and other FOSS (Free and Open Source Software) portals compile applications without any proprietary/closed-source Google libraries or services.
 
 To build this independent FOSS version locally:
 
 #### Option A: Automated Build (Windows PowerShell)
+
 Run the helper script provided in the root directory:
+
 ```powershell
 .\build_foss_release.ps1
 ```
+
 This script will temporarily apply all GMS-stripping steps, build the FOSS release APK, save it to `build/foss-release/`, and then restore your working directory back to normal.
 
 #### Option B: Manual Build (Linux / Mac / Windows Bash)
+
 Apply the following steps to decouple the GMS dependencies before compilation:
+
 1. Remove GMS plugins and binary libraries:
    ```bash
    rm -rf android/app/src/main/jniLibs
