@@ -109,4 +109,54 @@ class SettingsRepository {
     final SharedPreferences preferences = await _preferences;
     await preferences.setBool(_onboardingCompletedKey, value);
   }
+
+  static String discordEnabledKey(String path) => 'discord_enabled_$path';
+  static String discordWebhookUrlKey(String path) => 'discord_webhook_url_$path';
+  static String discordCreatorNameKey(String path) => 'discord_creator_name_$path';
+  static String discordNotifyStartKey(String path) => 'discord_notify_on_start_$path';
+  static String discordNotifyStopKey(String path) => 'discord_notify_on_stop_$path';
+  static String discordNotifySyncKey(String path) => 'discord_notify_on_sync_$path';
+
+  Future<ServerDiscordSettings> loadServerDiscordSettings(String serverPath) async {
+    final SharedPreferences preferences = await _preferences;
+    return ServerDiscordSettings(
+      enabled: preferences.getBool(discordEnabledKey(serverPath)) ?? false,
+      webhookUrl: preferences.getString(discordWebhookUrlKey(serverPath)) ?? '',
+      creatorName: preferences.getString(discordCreatorNameKey(serverPath)) ?? 'Host',
+      notifyOnStart: preferences.getBool(discordNotifyStartKey(serverPath)) ?? true,
+      notifyOnStop: preferences.getBool(discordNotifyStopKey(serverPath)) ?? true,
+      notifyOnSync: preferences.getBool(discordNotifySyncKey(serverPath)) ?? true,
+    );
+  }
+
+  Future<void> saveServerDiscordSettings(
+    String serverPath,
+    ServerDiscordSettings settings,
+  ) async {
+    final SharedPreferences preferences = await _preferences;
+    await preferences.setBool(discordEnabledKey(serverPath), settings.enabled);
+    await preferences.setString(discordWebhookUrlKey(serverPath), settings.webhookUrl);
+    await preferences.setString(discordCreatorNameKey(serverPath), settings.creatorName);
+    await preferences.setBool(discordNotifyStartKey(serverPath), settings.notifyOnStart);
+    await preferences.setBool(discordNotifyStopKey(serverPath), settings.notifyOnStop);
+    await preferences.setBool(discordNotifySyncKey(serverPath), settings.notifyOnSync);
+  }
+}
+
+class ServerDiscordSettings {
+  const ServerDiscordSettings({
+    this.enabled = false,
+    this.webhookUrl = '',
+    this.creatorName = 'Host',
+    this.notifyOnStart = true,
+    this.notifyOnStop = true,
+    this.notifyOnSync = true,
+  });
+
+  final bool enabled;
+  final String webhookUrl;
+  final String creatorName;
+  final bool notifyOnStart;
+  final bool notifyOnStop;
+  final bool notifyOnSync;
 }

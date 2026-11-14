@@ -1,50 +1,16 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:bifrost/Models/server_jar_artifact.dart';
 import 'package:bifrost/Services/server_storage_service.dart';
 import 'package:bifrost/Utils/jar_downloader.dart';
 import 'package:path/path.dart' as path;
 
-class PaperJarDownloadException implements Exception {
-  const PaperJarDownloadException(this.message);
+typedef PaperJarDownloadException = ServerJarDownloadException;
+typedef PaperJarArtifact = ServerJarArtifact;
+typedef PaperJarDownloadResult = ServerJarDownloadResult;
 
-  final String message;
-
-  @override
-  String toString() => 'PaperJarDownloadException: $message';
-}
-
-class PaperJarArtifact {
-  const PaperJarArtifact({
-    required this.minecraftVersion,
-    required this.fileName,
-    required this.downloadUrl,
-    this.sha256,
-    this.buildId,
-    this.channel,
-  });
-
-  final String minecraftVersion;
-  final String fileName;
-  final Uri downloadUrl;
-  final String? sha256;
-  final int? buildId;
-  final String? channel;
-}
-
-class PaperJarDownloadResult {
-  const PaperJarDownloadResult({
-    required this.artifact,
-    required this.download,
-    required this.destinationFile,
-  });
-
-  final PaperJarArtifact artifact;
-  final JarDownloadResult download;
-  final File destinationFile;
-}
-
-class PaperJarService {
+class PaperJarService implements ServerJarProvider {
   const PaperJarService({
     this.jarDownloader = const JarDownloader(),
   });
@@ -56,7 +22,11 @@ class PaperJarService {
 
   final JarDownloader jarDownloader;
 
-  Future<List<String>> getAvailableVersions() async {
+  @override
+  String get serverType => 'paper';
+
+  @override
+  Future<List<String>> getAvailableVersions({bool forceRefresh = false}) async {
     final HttpClient client = HttpClient();
     try {
       final Map<String, dynamic> project = await _getJson(
@@ -80,6 +50,7 @@ class PaperJarService {
     }
   }
 
+  @override
   Future<PaperJarArtifact> resolveArtifact(String minecraftVersion) async {
     final HttpClient client = HttpClient();
     try {
@@ -122,6 +93,7 @@ class PaperJarService {
 
       final int buildId = _buildId(build);
       return PaperJarArtifact(
+        projectName: 'paper',
         minecraftVersion: minecraftVersion,
         fileName: buildId > 0
             ? 'paper-$minecraftVersion-$buildId.jar'
@@ -136,8 +108,9 @@ class PaperJarService {
     }
   }
 
+  @override
   Future<PaperJarDownloadResult> downloadResolvedArtifact({
-    required PaperJarArtifact artifact,
+    required ServerJarArtifact artifact,
     required ServerStorageResult storage,
     JarDownloadProgress? onProgress,
   }) async {
@@ -209,7 +182,6 @@ class PaperJarService {
         .map((RegExpMatch match) => int.tryParse(match.group(0) ?? '') ?? 0)
         .toList();
   }
-
 
   Future<dynamic> _getJson(Uri url, {HttpClient? sharedClient}) async {
     final HttpClient client = sharedClient ?? HttpClient();

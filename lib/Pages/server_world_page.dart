@@ -1,9 +1,5 @@
 import 'package:bifrost/Components/server_navigation_drawer.dart';
 import 'package:bifrost/Models/bifrost_server.dart';
-import 'package:bifrost/Pages/server_page.dart';
-import 'package:bifrost/Pages/server_players_page.dart';
-import 'package:bifrost/Pages/server_settings_page.dart';
-import 'package:bifrost/Pages/server_terminal_page.dart';
 import 'package:bifrost/Pages/google_drive_sync_page.dart';
 import 'package:bifrost/Pages/world_options_page.dart';
 
@@ -15,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:bifrost/Services/google_drive_sync_service.dart';
 import 'package:bifrost/Services/discord_webhook_service.dart';
+import 'package:bifrost/Utils/settings_repository.dart';
 
 class WorldPage extends StatefulWidget {
   const WorldPage({
@@ -89,45 +86,45 @@ class _WorldPageState extends State<WorldPage> {
     if (server == null) return;
 
     try {
-      final SharedPreferences prefs = await SharedPreferences.getInstance();
-      final String path = server.path;
-      final String discordWebhookUrl = prefs.getString('discord_webhook_url_$path') ?? '';
-      
       final String defaultCreator = GoogleDriveSyncService.instance.currentUser?.displayName ?? 'Host';
-      final String discordCreatorName = prefs.getString('discord_creator_name_$path') ?? defaultCreator;
-      
-      final bool discordEnabled = prefs.getBool('discord_enabled_$path') ?? false;
-      final bool notifyStart = prefs.getBool('discord_notify_on_start_$path') ?? true;
-      final bool notifyStop = prefs.getBool('discord_notify_on_stop_$path') ?? true;
-      final bool notifySync = prefs.getBool('discord_notify_on_sync_$path') ?? true;
+      final ServerDiscordSettings settings =
+          await const SettingsRepository().loadServerDiscordSettings(server.path);
 
       if (!mounted) {
         return;
       }
       setState(() {
-        _discordWebhookController.text = discordWebhookUrl;
-        _discordCreatorController.text = discordCreatorName;
-        _discordEnabled = discordEnabled;
-        _discordNotifyOnStart = notifyStart;
-        _discordNotifyOnStop = notifyStop;
-        _discordNotifyOnSync = notifySync;
+        _discordWebhookController.text = settings.webhookUrl;
+        _discordCreatorController.text =
+            settings.creatorName.isEmpty || settings.creatorName == 'Host'
+                ? defaultCreator
+                : settings.creatorName;
+        _discordEnabled = settings.enabled;
+        _discordNotifyOnStart = settings.notifyOnStart;
+        _discordNotifyOnStop = settings.notifyOnStop;
+        _discordNotifyOnSync = settings.notifyOnSync;
       });
-    } catch (_) {}
+    } catch (e) {
+      // SharedPreferences failure or missing data - defaults will be used.
+      debugPrint('Failed to load Discord settings: $e');
+    }
   }
 
   Future<void> _saveDiscordSettings() async {
     final BifrostServer? server = widget.serverManager.serverByPath(widget.serverPath);
     if (server == null) return;
 
-    final SharedPreferences prefs = await SharedPreferences.getInstance();
-    final String path = server.path;
-
-    await prefs.setString('discord_webhook_url_$path', _discordWebhookController.text.trim());
-    await prefs.setString('discord_creator_name_$path', _discordCreatorController.text.trim());
-    await prefs.setBool('discord_enabled_$path', _discordEnabled);
-    await prefs.setBool('discord_notify_on_start_$path', _discordNotifyOnStart);
-    await prefs.setBool('discord_notify_on_stop_$path', _discordNotifyOnStop);
-    await prefs.setBool('discord_notify_on_sync_$path', _discordNotifyOnSync);
+    await const SettingsRepository().saveServerDiscordSettings(
+      server.path,
+      ServerDiscordSettings(
+        enabled: _discordEnabled,
+        webhookUrl: _discordWebhookController.text.trim(),
+        creatorName: _discordCreatorController.text.trim(),
+        notifyOnStart: _discordNotifyOnStart,
+        notifyOnStop: _discordNotifyOnStop,
+        notifyOnSync: _discordNotifyOnSync,
+      ),
+    );
   }
 
   Future<void> _sendTestDiscordMessage(BifrostServer server) async {
@@ -273,53 +270,7 @@ class _WorldPageState extends State<WorldPage> {
       endDrawer: ServerNavigationDrawer(
         server: server,
         selectedIndex: ServerDrawerIndex.world,
-        onOpenDashboard: () {
-          Navigator.of(context).pop();
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute<ServerPage>(
-              builder: (BuildContext context) => ServerPage(
-                serverPath: server.path,
-                serverManager: widget.serverManager,
-              ),
-            ),
-          );
-        },
-        onOpenTerminal: () {
-          Navigator.of(context).pop();
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute<TerminalPage>(
-              builder: (BuildContext context) => TerminalPage(
-                serverPath: server.path,
-                serverManager: widget.serverManager,
-              ),
-            ),
-          );
-        },
-        onOpenPlayers: () {
-          Navigator.of(context).pop();
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute<ServerPlayersPage>(
-              builder: (BuildContext context) => ServerPlayersPage(
-                serverPath: server.path,
-                serverManager: widget.serverManager,
-              ),
-            ),
-          );
-        },
-        onOpenWorld: () {
-          Navigator.of(context).pop();
-        },
-        onOpenSettings: () {
-          Navigator.of(context).pop();
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute<ServerSettingsPage>(
-              builder: (BuildContext context) => ServerSettingsPage(
-                serverPath: server.path,
-                serverManager: widget.serverManager,
-              ),
-            ),
-          );
-        },
+        serverManager: widget.serverManager,
       ),
       appBar: AppBar(
         leading: IconButton(

@@ -1,6 +1,16 @@
 import 'package:bifrost/Models/bifrost_server.dart';
 import 'package:flutter/material.dart';
 
+class ServerRoutes {
+  const ServerRoutes._();
+
+  static const String dashboard = '/server/dashboard';
+  static const String terminal = '/server/terminal';
+  static const String players = '/server/players';
+  static const String world = '/server/world';
+  static const String settings = '/server/settings';
+}
+
 /// Identifies which section of the server UI is currently active.
 ///
 /// The index order matches the [NavigationDrawerDestination] list inside
@@ -20,39 +30,63 @@ class ServerNavigationDrawer extends StatelessWidget {
     super.key,
     required this.server,
     required this.selectedIndex,
-    required this.onOpenDashboard,
-    required this.onOpenTerminal,
-    required this.onOpenSettings,
-    required this.onOpenPlayers,
-    required this.onOpenWorld,
+    this.serverManager,
+    this.onOpenDashboard,
+    this.onOpenTerminal,
+    this.onOpenSettings,
+    this.onOpenPlayers,
+    this.onOpenWorld,
   });
 
   final BifrostServer server;
   final int selectedIndex;
-  final VoidCallback onOpenDashboard;
-  final VoidCallback onOpenTerminal;
-  final VoidCallback onOpenSettings;
-  final VoidCallback onOpenPlayers;
-  final VoidCallback onOpenWorld;
+  final dynamic serverManager;
+  final VoidCallback? onOpenDashboard;
+  final VoidCallback? onOpenTerminal;
+  final VoidCallback? onOpenSettings;
+  final VoidCallback? onOpenPlayers;
+  final VoidCallback? onOpenWorld;
 
-  void _onDestinationSelected(int index) {
-    switch (index) {
-      case ServerDrawerIndex.dashboard:
-        onOpenDashboard();
-        return;
-      case ServerDrawerIndex.terminal:
-        onOpenTerminal();
-        return;
-      case ServerDrawerIndex.players:
-        onOpenPlayers();
-        return;
-      case ServerDrawerIndex.world:
-        onOpenWorld();
-        return;
-      case ServerDrawerIndex.settings:
-        onOpenSettings();
-        return;
+  void _onDestinationSelected(BuildContext context, int index) {
+    if (index == ServerDrawerIndex.dashboard && onOpenDashboard != null) {
+      onOpenDashboard!();
+      return;
     }
+    if (index == ServerDrawerIndex.terminal && onOpenTerminal != null) {
+      onOpenTerminal!();
+      return;
+    }
+    if (index == ServerDrawerIndex.players && onOpenPlayers != null) {
+      onOpenPlayers!();
+      return;
+    }
+    if (index == ServerDrawerIndex.world && onOpenWorld != null) {
+      onOpenWorld!();
+      return;
+    }
+    if (index == ServerDrawerIndex.settings && onOpenSettings != null) {
+      onOpenSettings!();
+      return;
+    }
+
+    Navigator.of(context).pop();
+    if (index == selectedIndex) {
+      return;
+    }
+
+    final String routeName = switch (index) {
+      ServerDrawerIndex.dashboard => ServerRoutes.dashboard,
+      ServerDrawerIndex.terminal => ServerRoutes.terminal,
+      ServerDrawerIndex.players => ServerRoutes.players,
+      ServerDrawerIndex.world => ServerRoutes.world,
+      ServerDrawerIndex.settings => ServerRoutes.settings,
+      _ => throw UnimplementedError('Unknown drawer destination: $index'),
+    };
+
+    Navigator.of(context).pushReplacementNamed(
+      routeName,
+      arguments: server.path,
+    );
   }
 
   @override
@@ -62,7 +96,7 @@ class ServerNavigationDrawer extends StatelessWidget {
 
     return NavigationDrawer(
       selectedIndex: selectedIndex,
-      onDestinationSelected: _onDestinationSelected,
+      onDestinationSelected: (int index) => _onDestinationSelected(context, index),
       children: <Widget>[
         // ── Header ──────────────────────────────────────────────
         Padding(

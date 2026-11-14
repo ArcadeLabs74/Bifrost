@@ -2,6 +2,7 @@ import 'package:bifrost/Components/onboarding_bottom_sheet.dart';
 import 'package:bifrost/Components/theme.dart';
 import 'package:bifrost/Pages/google_drive_sync_page.dart';
 import 'package:bifrost/Services/battery_optimization_service.dart';
+import 'package:bifrost/Services/device_service.dart';
 import 'package:bifrost/Services/server_manager_service.dart';
 import 'package:bifrost/Services/server_storage_service.dart';
 import 'package:bifrost/Utils/settings_repository.dart';
@@ -84,16 +85,7 @@ class _SettingsPageState extends State<SettingsPage>
       final String appTheme = await _settingsRepository.loadAppTheme();
 
       final String manufacturer = await _batteryOptimizationService.getDeviceManufacturer();
-      final String lowerMan = manufacturer.toLowerCase();
-      final bool isAggressive = lowerMan.contains('oneplus') ||
-          lowerMan.contains('oppo') ||
-          lowerMan.contains('realme') ||
-          lowerMan.contains('xiaomi') ||
-          lowerMan.contains('redmi') ||
-          lowerMan.contains('poco') ||
-          lowerMan.contains('huawei') ||
-          lowerMan.contains('honor') ||
-          lowerMan.contains('vivo');
+      final bool isAggressive = DeviceService.isAggressiveOem(manufacturer);
 
       if (!mounted) return;
 

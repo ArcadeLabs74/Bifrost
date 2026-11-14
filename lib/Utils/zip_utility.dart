@@ -3,37 +3,41 @@ import 'package:archive/archive_io.dart';
 import 'package:flutter/foundation.dart';
 
 class ZipUtility {
-  /// Compresses a directory into a zip file on a separate Isolate.
   static Future<void> zipDirectory(Directory sourceDir, File zipFile) async {
-    await compute(_zipDirectoryIsolate, _ZipParams(sourceDir.path, zipFile.path));
+    await compute(
+      _zipDirectoryIsolate,
+      _ZipParams(sourceDirPath: sourceDir.path, zipFilePath: zipFile.path),
+    );
   }
 
-  /// Extracts a zip file into a destination directory on a separate Isolate.
   static Future<void> unzipFile(File zipFile, Directory destinationDir) async {
-    await compute(_unzipFileIsolate, _ZipParams(zipFile.path, destinationDir.path));
+    await compute(
+      _unzipFileIsolate,
+      _UnzipParams(zipFilePath: zipFile.path, destinationDirPath: destinationDir.path),
+    );
   }
 
   static void _zipDirectoryIsolate(_ZipParams params) {
-    final encoder = ZipFileEncoder();
-    encoder.create(params.zipPath);
-    encoder.addDirectory(Directory(params.sourcePath));
+    final ZipFileEncoder encoder = ZipFileEncoder();
+    encoder.create(params.zipFilePath);
+    encoder.addDirectory(Directory(params.sourceDirPath));
     encoder.close();
   }
 
-  static void _unzipFileIsolate(_ZipParams params) {
-    final destinationDir = Directory(params.zipPath); // zipPath acts as destination here
+  static void _unzipFileIsolate(_UnzipParams params) {
+    final Directory destinationDir = Directory(params.destinationDirPath);
     if (!destinationDir.existsSync()) {
       destinationDir.createSync(recursive: true);
     }
 
-    final bytes = File(params.sourcePath).readAsBytesSync(); // sourcePath acts as zipPath here
-    final archive = ZipDecoder().decodeBytes(bytes);
+    final List<int> bytes = File(params.zipFilePath).readAsBytesSync();
+    final Archive archive = ZipDecoder().decodeBytes(bytes);
 
-    for (final file in archive) {
-      final filename = file.name;
+    for (final ArchiveFile file in archive) {
+      final String filename = file.name;
       if (file.isFile) {
-        final data = file.content as List<int>;
-        final outFile = File('${destinationDir.path}/$filename');
+        final List<int> data = file.content as List<int>;
+        final File outFile = File('${destinationDir.path}/$filename');
         outFile.parent.createSync(recursive: true);
         outFile.writeAsBytesSync(data);
       } else {
@@ -44,8 +48,15 @@ class ZipUtility {
 }
 
 class _ZipParams {
-  final String sourcePath;
-  final String zipPath;
+  const _ZipParams({required this.sourceDirPath, required this.zipFilePath});
 
-  _ZipParams(this.sourcePath, this.zipPath);
+  final String sourceDirPath;
+  final String zipFilePath;
+}
+
+class _UnzipParams {
+  const _UnzipParams({required this.zipFilePath, required this.destinationDirPath});
+
+  final String zipFilePath;
+  final String destinationDirPath;
 }

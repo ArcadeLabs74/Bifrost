@@ -20,11 +20,8 @@ class DiscordWebhookService {
     try {
       final Uri uri = Uri.parse(trimmedUrl);
       final HttpClientRequest request = await client.postUrl(uri);
-      
-      // Set content-type header to application/json
       request.headers.contentType = ContentType.json;
 
-      // Construct Discord Embed Payload
       final Map<String, dynamic> payload = <String, dynamic>{
         'embeds': <Map<String, dynamic>>[
           <String, dynamic>{

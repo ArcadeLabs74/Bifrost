@@ -6,13 +6,13 @@ class PlayerProfileCard extends StatelessWidget {
     super.key,
     required this.playerName,
     required this.subtitle,
-    required this.onTap,
+    this.onTap,
     this.uuid,
   });
 
   final String playerName;
   final String subtitle;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final String? uuid;
 
   @override
@@ -97,7 +97,6 @@ class PlayerProfileCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                // const Icon(Icons.chevron_right_rounded),
               ],
             ),
           ),

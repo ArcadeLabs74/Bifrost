@@ -8,6 +8,7 @@ import 'package:bifrost/Models/bifrost_server.dart';
 import 'package:bifrost/Pages/server_page.dart';
 import 'package:bifrost/Components/onboarding_bottom_sheet.dart';
 import 'package:bifrost/Pages/bifrost_setting_page.dart';
+import 'package:bifrost/Services/device_service.dart';
 import 'package:bifrost/Services/server_manager_service.dart';
 import 'package:bifrost/Utils/settings_repository.dart';
 import 'package:flutter/material.dart';
@@ -27,7 +28,7 @@ class _HomePageState extends State<HomePage>
   @override
   void initState() {
     super.initState();
-    AddServerWindow.preloadDeviceInfo();
+    DeviceService.getTotalRamMb();
     _staggerController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 800),
@@ -73,8 +74,6 @@ class _HomePageState extends State<HomePage>
       ),
     );
   }
-
-  // Morph transition is now handled by BifrostContainerTransform directly on the FAB.
 
   Future<void> _deleteServer(BifrostServer server) async {
     final bool? shouldDelete = await showDialog<bool>(
@@ -177,7 +176,6 @@ class _HomePageState extends State<HomePage>
   @override
   void dispose() {
     _staggerController.dispose();
-    _serverManager.dispose();
     super.dispose();
   }
 

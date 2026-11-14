@@ -2,12 +2,7 @@ import 'package:bifrost/Components/server_navigation_drawer.dart';
 import 'package:bifrost/Components/player_profile_card.dart';
 import 'package:bifrost/Models/bifrost_server.dart';
 import 'package:bifrost/Models/player_record.dart';
-import 'package:bifrost/Pages/server_settings_page.dart';
-import 'package:bifrost/Pages/server_page.dart';
-import 'package:bifrost/Pages/server_terminal_page.dart';
-import 'package:bifrost/Pages/server_world_page.dart';
 import 'package:bifrost/Services/server_manager_service.dart';
-// import 'package:bifrost/Pages/server_player_profile.dart';
 import 'package:flutter/material.dart';
 
 class ServerPlayersPage extends StatefulWidget {
@@ -133,61 +128,7 @@ class _ServerPlayersPageState extends State<ServerPlayersPage> {
       endDrawer: ServerNavigationDrawer(
         server: server,
         selectedIndex: ServerDrawerIndex.players,
-        onOpenDashboard: () {
-          Navigator.of(context).pop();
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute<ServerPage>(
-              builder: (BuildContext context) {
-                return ServerPage(
-                  serverPath: server.path,
-                  serverManager: widget.serverManager,
-                );
-              },
-            ),
-          );
-        },
-        onOpenTerminal: () {
-          Navigator.of(context).pop();
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute<TerminalPage>(
-              builder: (BuildContext context) {
-                return TerminalPage(
-                  serverPath: server.path,
-                  serverManager: widget.serverManager,
-                );
-              },
-            ),
-          );
-        },
-        onOpenPlayers: () {
-          Navigator.of(context).pop();
-        },
-        onOpenWorld: () {
-          Navigator.of(context).pop();
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute<WorldPage>(
-              builder: (BuildContext context) {
-                return WorldPage(
-                  serverPath: server.path,
-                  serverManager: widget.serverManager,
-                );
-              },
-            ),
-          );
-        },
-        onOpenSettings: () {
-          Navigator.of(context).pop();
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute<ServerSettingsPage>(
-              builder: (BuildContext context) {
-                return ServerSettingsPage(
-                  serverPath: server.path,
-                  serverManager: widget.serverManager,
-                );
-              },
-            ),
-          );
-        },
+        serverManager: widget.serverManager,
       ),
       appBar: AppBar(
         leading: IconButton(
@@ -252,24 +193,6 @@ class _ServerPlayersPageState extends State<ServerPlayersPage> {
                 ),
                 _PlayerProfilesSection(
                   players: _knownPlayersFrom(_lists),
-                  onOpenPlayer: (PlayerRecord player) async {
-                    // Player Profile Page is disabled.
-                    // Keep code commented out:
-                    /*
-                    await Navigator.of(context).push(
-                      MaterialPageRoute<PlayerProfilePage>(
-                        builder: (BuildContext context) {
-                          return PlayerProfilePage(
-                            playerRecord: player,
-                            serverPath: server.path,
-                            serverManager: widget.serverManager,
-                          );
-                        },
-                      ),
-                    );
-                    await _loadLists();
-                    */
-                  },
                 ),
               ],
             ),
@@ -477,11 +400,9 @@ class _AccessSectionTileState extends State<_AccessSectionTile> {
 class _PlayerProfilesSection extends StatelessWidget {
   const _PlayerProfilesSection({
     required this.players,
-    required this.onOpenPlayer,
   });
 
   final List<PlayerRecord> players;
-  final ValueChanged<PlayerRecord> onOpenPlayer;
 
   @override
   Widget build(BuildContext context) {
@@ -512,7 +433,6 @@ class _PlayerProfilesSection extends StatelessWidget {
                 subtitle: player.hasUuid
                     ? 'Registered player'
                     : 'Name only: join once to link saved offline data',
-                onTap: () => onOpenPlayer(player),
               ),
         ],
       ),

@@ -5,22 +5,26 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:googleapis/drive/v3.dart' as drive;
 import 'package:extension_google_sign_in_as_googleapis_auth/extension_google_sign_in_as_googleapis_auth.dart';
 
-class GoogleDriveUser {
-  final String email;
-  final String? displayName;
-  final String? photoUrl;
+import 'package:bifrost/Models/google_drive_user.dart';
 
-  GoogleDriveUser({
-    required this.email,
-    this.displayName,
-    this.photoUrl,
-  });
-}
+export 'package:bifrost/Models/google_drive_user.dart';
 
 class GoogleDriveSyncService {
   GoogleDriveSyncService._internal();
   
   static final GoogleDriveSyncService instance = GoogleDriveSyncService._internal();
+
+  static String syncZipNameFor(String serverName) {
+    final String sanitized = serverName.replaceAll(RegExp(r'[^a-zA-Z0-9_]'), '_');
+    return 'bifrost_sync_$sanitized.zip';
+  }
+
+  static String serverNameFromSyncZip(String filename) {
+    return filename
+        .replaceAll('bifrost_sync_', '')
+        .replaceAll('.zip', '')
+        .replaceAll('_', ' ');
+  }
 
   final GoogleSignIn _googleSignIn = GoogleSignIn(
     clientId: '653767607012-u2rcpp3mjclicjfnkb5h5jt9l1palksn.apps.googleusercontent.com',
@@ -134,7 +138,7 @@ class GoogleDriveSyncService {
       throw Exception('User is not authenticated with Google.');
     }
 
-    final filename = 'bifrost_sync_${serverName.replaceAll(RegExp(r'[^a-zA-Z0-9_]'), '_')}.zip';
+    final filename = syncZipNameFor(serverName);
 
     String? fileId = existingFileId;
 

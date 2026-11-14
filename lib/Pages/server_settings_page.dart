@@ -1,10 +1,7 @@
 import 'package:bifrost/Components/server_navigation_drawer.dart';
 import 'package:bifrost/Models/bifrost_server.dart';
-import 'package:bifrost/Pages/server_page.dart';
-import 'package:bifrost/Pages/server_players_page.dart';
-import 'package:bifrost/Pages/server_terminal_page.dart';
-import 'package:bifrost/Pages/server_world_page.dart';
 import 'package:bifrost/Services/server_manager_service.dart';
+import 'package:bifrost/Utils/server_properties_helper.dart';
 import 'package:bifrost/Utils/settings_repository.dart';
 import 'package:flutter/material.dart';
 
@@ -82,21 +79,21 @@ class _ServerSettingsPageState extends State<ServerSettingsPage>
         return;
       }
       setState(() {
-        _onlineMode = _boolProperty(properties, 'online-mode', fallback: true);
-        _forceGamemode = _boolProperty(properties, 'force-gamemode');
-        _resourcePackRequired = _boolProperty(
+        _onlineMode = ServerPropertyParser.parseBool(properties, 'online-mode', fallback: true);
+        _forceGamemode = ServerPropertyParser.parseBool(properties, 'force-gamemode');
+        _resourcePackRequired = ServerPropertyParser.parseBool(
           properties,
           'require-resource-pack',
         );
-        _whitelist = _boolProperty(properties, 'white-list');
-        _allowFlight = _boolProperty(properties, 'allow-flight');
-        _difficulty = _choiceProperty(properties, 'difficulty', <String>[
+        _whitelist = ServerPropertyParser.parseBool(properties, 'white-list');
+        _allowFlight = ServerPropertyParser.parseBool(properties, 'allow-flight');
+        _difficulty = ServerPropertyParser.parseChoice(properties, 'difficulty', <String>[
           'peaceful',
           'easy',
           'normal',
           'hard',
         ], fallback: 'easy');
-        _gamemode = _choiceProperty(properties, 'gamemode', <String>[
+        _gamemode = ServerPropertyParser.parseChoice(properties, 'gamemode', <String>[
           'survival',
           'creative',
           'adventure',
@@ -123,28 +120,6 @@ class _ServerSettingsPageState extends State<ServerSettingsPage>
         _errorMessage = error.toString();
       });
     }
-  }
-
-  bool _boolProperty(
-    Map<String, String> properties,
-    String key, {
-    bool fallback = false,
-  }) {
-    final String? value = properties[key]?.toLowerCase();
-    if (value == null) {
-      return fallback;
-    }
-    return value == 'true';
-  }
-
-  String _choiceProperty(
-    Map<String, String> properties,
-    String key,
-    List<String> choices, {
-    required String fallback,
-  }) {
-    final String value = properties[key]?.toLowerCase() ?? fallback;
-    return choices.contains(value) ? value : fallback;
   }
 
   Future<void> _setProperty({
@@ -228,61 +203,7 @@ class _ServerSettingsPageState extends State<ServerSettingsPage>
       endDrawer: ServerNavigationDrawer(
         server: server,
         selectedIndex: ServerDrawerIndex.settings,
-        onOpenDashboard: () {
-          Navigator.of(context).pop();
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute<ServerPage>(
-              builder: (BuildContext context) {
-                return ServerPage(
-                  serverPath: server.path,
-                  serverManager: widget.serverManager,
-                );
-              },
-            ),
-          );
-        },
-        onOpenTerminal: () {
-          Navigator.of(context).pop();
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute<TerminalPage>(
-              builder: (BuildContext context) {
-                return TerminalPage(
-                  serverPath: server.path,
-                  serverManager: widget.serverManager,
-                );
-              },
-            ),
-          );
-        },
-        onOpenPlayers: () {
-          Navigator.of(context).pop();
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute<ServerPlayersPage>(
-              builder: (BuildContext context) {
-                return ServerPlayersPage(
-                  serverPath: server.path,
-                  serverManager: widget.serverManager,
-                );
-              },
-            ),
-          );
-        },
-        onOpenWorld: () {
-          Navigator.of(context).pop();
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute<WorldPage>(
-              builder: (BuildContext context) {
-                return WorldPage(
-                  serverPath: server.path,
-                  serverManager: widget.serverManager,
-                );
-              },
-            ),
-          );
-        },
-        onOpenSettings: () {
-          Navigator.of(context).pop();
-        },
+        serverManager: widget.serverManager,
       ),
       appBar: AppBar(
         leading: IconButton(

@@ -1,69 +1,31 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:bifrost/Components/add_server_window.dart';
-import 'package:bifrost/Utils/jar_downloader.dart';
+import 'package:bifrost/Models/add_server_result.dart';
+import 'package:bifrost/Models/server_jar_artifact.dart';
 import 'package:bifrost/Services/server_storage_service.dart';
+import 'package:bifrost/Utils/jar_downloader.dart';
 import 'package:path/path.dart' as path;
 
-class OfficialServerDownloadException implements Exception {
-  const OfficialServerDownloadException(this.message);
+typedef OfficialServerDownloadException = ServerJarDownloadException;
+typedef OfficialServerArtifact = ServerJarArtifact;
+typedef OfficialServerDownloadResult = ServerJarDownloadResult;
 
-  final String message;
-
-  @override
-  String toString() => 'OfficialServerDownloadException: $message';
-}
-
-class OfficialServerArtifact {
-  const OfficialServerArtifact({
-    required this.projectName,
-    required this.minecraftVersion,
-    required this.fileName,
-    required this.downloadUrl,
-    this.sha1,
-    this.buildId,
-    this.channel,
-  });
-
-  final String projectName;
-  final String minecraftVersion;
-  final String fileName;
-  final Uri downloadUrl;
-  final String? sha1;
-  final int? buildId;
-  final String? channel;
-}
-
-class OfficialServerDownloadResult {
-  const OfficialServerDownloadResult({
-    required this.artifact,
-    required this.download,
-    required this.destinationFile,
-  });
-
-  final OfficialServerArtifact artifact;
-  final JarDownloadResult download;
-  final File destinationFile;
-}
-
-class OfficialServerDownloadService {
+class OfficialServerDownloadService implements ServerJarProvider {
   const OfficialServerDownloadService({
     this.jarDownloader = const JarDownloader(),
   });
 
   final JarDownloader jarDownloader;
 
-  Future<List<String>> getAvailableVersions(
-    String serverType, {
+  @override
+  String get serverType => 'vanilla';
+
+  @override
+  Future<List<String>> getAvailableVersions({
     bool forceRefresh = false,
   }) async {
-    switch (serverType.toLowerCase()) {
-      case 'vanilla':
-        return _getVanillaVersions();
-      default:
-        return <String>[];
-    }
+    return _getVanillaVersions();
   }
 
   Future<OfficialServerDownloadResult> downloadSelectedServer({
@@ -71,7 +33,7 @@ class OfficialServerDownloadService {
     required ServerStorageResult storage,
     JarDownloadProgress? onProgress,
   }) async {
-    final OfficialServerArtifact artifact = await resolveArtifact(server);
+    final OfficialServerArtifact artifact = await resolveArtifact(server.version);
     return downloadResolvedArtifact(
       artifact: artifact,
       storage: storage,
@@ -79,8 +41,9 @@ class OfficialServerDownloadService {
     );
   }
 
+  @override
   Future<OfficialServerDownloadResult> downloadResolvedArtifact({
-    required OfficialServerArtifact artifact,
+    required ServerJarArtifact artifact,
     required ServerStorageResult storage,
     JarDownloadProgress? onProgress,
   }) async {
@@ -106,16 +69,9 @@ class OfficialServerDownloadService {
     }
   }
 
-
-  Future<OfficialServerArtifact> resolveArtifact(AddServerResult server) async {
-    switch (server.serverType.toLowerCase()) {
-      case 'vanilla':
-        return _resolveVanillaArtifact(server.version);
-      default:
-        throw OfficialServerDownloadException(
-          '${server.serverType} downloads are not implemented yet.',
-        );
-    }
+  @override
+  Future<OfficialServerArtifact> resolveArtifact(String version) async {
+    return _resolveVanillaArtifact(version);
   }
 
   Future<OfficialServerArtifact> _resolveVanillaArtifact(

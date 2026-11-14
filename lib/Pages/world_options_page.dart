@@ -1,5 +1,6 @@
 import 'package:bifrost/Models/bifrost_server.dart';
 import 'package:bifrost/Services/server_manager_service.dart';
+import 'package:bifrost/Utils/server_properties_helper.dart';
 import 'package:flutter/material.dart';
 
 class WorldOptionsPage extends StatefulWidget {
@@ -108,8 +109,13 @@ class _WorldOptionsPageState extends State<WorldOptionsPage> {
       }
       setState(() {
         _seedController.text = properties['level-seed'] ?? '';
-        _difficulty = _choice(properties['difficulty'], <String>['peaceful', 'easy', 'normal', 'hard'], 'easy');
-        _hardcore = (properties['hardcore'] ?? 'false').toLowerCase() == 'true';
+        _difficulty = ServerPropertyParser.parseChoice(
+          properties,
+          'difficulty',
+          const <String>['peaceful', 'easy', 'normal', 'hard'],
+          fallback: 'easy',
+        );
+        _hardcore = ServerPropertyParser.parseBool(properties, 'hardcore');
         _isLoading = false;
       });
     } catch (error) {
@@ -121,11 +127,6 @@ class _WorldOptionsPageState extends State<WorldOptionsPage> {
         _message = error.toString();
       });
     }
-  }
-
-  String _choice(String? value, List<String> values, String fallback) {
-    final String normalized = value?.toLowerCase() ?? fallback;
-    return values.contains(normalized) ? normalized : fallback;
   }
 
   Future<void> _setProperty(String key, String value) async {

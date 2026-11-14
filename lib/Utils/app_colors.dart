@@ -10,4 +10,16 @@ abstract class AppColors {
   static const Color textPrimary = Color(0xFFFFFFFF);      // primary text
   static const Color textSecondary = Color(0xFFB7B7B7);    // secondary text
   static const Color accent = Color(0xFFE6B84A);           // gold/yellow for notifications, important elements
+
+  static int getThemeColorValue(String themeId) {
+    switch (themeId) {
+      case 'main':
+        return 0x52A435;
+      case 'tactical':
+        return 0x4CFEE6;
+      case 'teal':
+      default:
+        return 0x00838F;
+    }
+  }
 }

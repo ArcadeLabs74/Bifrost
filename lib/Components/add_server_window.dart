@@ -1,64 +1,24 @@
 import 'dart:math' as math;
 
-import 'package:device_info_plus/device_info_plus.dart';
+import 'package:bifrost/Components/bifrost_bounce.dart';
+import 'package:bifrost/Models/add_server_result.dart';
+import 'package:bifrost/Models/server_jar_artifact.dart';
+import 'package:bifrost/Services/device_service.dart';
 import 'package:bifrost/Services/paper_jar_service.dart';
 import 'package:bifrost/Services/vanilla_jar_service.dart';
-import 'package:bifrost/Components/bifrost_bounce.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-class AddServerResult {
-  const AddServerResult({
-    required this.name,
-    required this.version,
-    required this.serverType,
-    required this.memoryLabel,
-  });
-
-  final String name;
-  final String version;
-  final String serverType;
-  final String memoryLabel;
-}
-
 class AddServerWindow extends StatefulWidget {
   const AddServerWindow({super.key});
 
-  static double? cachedTotalRamMb;
-  static bool? cachedIsRamFallbackUsed;
+  static double? get cachedTotalRamMb => DeviceService.cachedTotalRamMb;
+  static bool? get cachedIsRamFallbackUsed => DeviceService.isRamFallbackUsed;
 
-  static String formatMbAsGb(double mb) {
-    final double gb = mb / 1024;
-    if (gb == gb.roundToDouble()) {
-      return '${gb.toInt()} GB';
-    }
-    return '${gb.toStringAsFixed(1)} GB';
-  }
+  static String formatMbAsGb(double mb) => DeviceService.formatMbAsGb(mb);
 
-  static Future<void> preloadDeviceInfo() async {
-    if (cachedTotalRamMb != null) {
-      return;
-    }
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
-      cachedTotalRamMb = 4096;
-      cachedIsRamFallbackUsed = true;
-      return;
-    }
-    try {
-      final DeviceInfoPlugin deviceInfo = DeviceInfoPlugin();
-      final AndroidDeviceInfo androidInfo = await deviceInfo.androidInfo;
-      final double safeTotal = math.max(
-        (androidInfo.physicalRamSize > 0 ? androidInfo.physicalRamSize : 4096).toDouble(),
-        1024,
-      );
-      cachedTotalRamMb = safeTotal;
-      cachedIsRamFallbackUsed = androidInfo.physicalRamSize <= 0;
-    } catch (_) {
-      cachedTotalRamMb = 4096;
-      cachedIsRamFallbackUsed = true;
-    }
-  }
+  static Future<void> preloadDeviceInfo() => DeviceService.getTotalRamMb();
 
   @override
   State<AddServerWindow> createState() => _AddServerWindowState();
@@ -87,78 +47,28 @@ class _AddServerWindowState extends State<AddServerWindow> {
   String? _versionErrorText;
   String? _versionStatusText;
 
+  ServerJarProvider _providerFor(String type) {
+    if (type.toLowerCase() == 'paper') {
+      return _paperJarService;
+    }
+    return _downloadService;
+  }
+
   @override
   void initState() {
     super.initState();
-    if (AddServerWindow.cachedTotalRamMb != null) {
-      _totalRamMb = AddServerWindow.cachedTotalRamMb!;
-      _allocatedRamMb = _snapToStep(math.min(2048, _totalRamMb));
-      _loadingRam = false;
-      _isRamFallbackUsed = AddServerWindow.cachedIsRamFallbackUsed!;
-    } else if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
-      _totalRamMb = 4096;
-      _allocatedRamMb = 2048;
-      _loadingRam = false;
-      _isRamFallbackUsed = true;
-      AddServerWindow.cachedTotalRamMb = 4096;
-      AddServerWindow.cachedIsRamFallbackUsed = true;
-    } else {
-      _loadDeviceRam();
-    }
-  }
-
-
-
-  Future<int?> _readRamMbFromDeviceInfo() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
-      return null;
-    }
-
-    final DeviceInfoPlugin deviceInfo = DeviceInfoPlugin();
-    final AndroidDeviceInfo androidInfo = await deviceInfo.androidInfo;
-    if (androidInfo.physicalRamSize > 0) {
-      return androidInfo.physicalRamSize;
-    }
-
-    return null;
+    _loadDeviceRam();
   }
 
   Future<void> _loadDeviceRam() async {
-    try {
-      int? physicalMemoryMb;
-      try {
-        physicalMemoryMb = await _readRamMbFromDeviceInfo();
-      } catch (_) {
-        physicalMemoryMb = null;
-      }
-
-      final bool invalidRam = physicalMemoryMb == null || physicalMemoryMb <= 0;
-      final double safeTotal = math.max(
-        (physicalMemoryMb ?? 4096).toDouble(),
-        1024,
-      );
-      AddServerWindow.cachedTotalRamMb = safeTotal;
-      AddServerWindow.cachedIsRamFallbackUsed = invalidRam;
-      if (mounted) {
-        setState(() {
-          _totalRamMb = safeTotal;
-          _allocatedRamMb = _snapToStep(math.min(2048, _totalRamMb));
-          _loadingRam = false;
-          _isRamFallbackUsed = invalidRam;
-        });
-      }
-    } catch (_) {
-      AddServerWindow.cachedTotalRamMb = 4096;
-      AddServerWindow.cachedIsRamFallbackUsed = true;
-      if (mounted) {
-        setState(() {
-          _totalRamMb = 4096;
-          _allocatedRamMb = 2048;
-          _loadingRam = false;
-          _isRamFallbackUsed = true;
-        });
-      }
-    }
+    final double safeTotal = await DeviceService.getTotalRamMb();
+    if (!mounted) return;
+    setState(() {
+      _totalRamMb = safeTotal;
+      _allocatedRamMb = _snapToStep(math.min(2048, _totalRamMb));
+      _loadingRam = false;
+      _isRamFallbackUsed = DeviceService.isRamFallbackUsed;
+    });
   }
 
   /// Snaps a value to the nearest 512 MB (0.5 GB) step.
@@ -191,12 +101,8 @@ class _AddServerWindowState extends State<AddServerWindow> {
     });
 
     try {
-      final List<String> versions = serverType.toLowerCase() == 'paper'
-          ? await _paperJarService.getAvailableVersions()
-          : await _downloadService.getAvailableVersions(
-              serverType,
-              forceRefresh: forceRefresh,
-            );
+      final List<String> versions = await _providerFor(serverType)
+          .getAvailableVersions(forceRefresh: forceRefresh);
 
       if (!mounted) {
         return;
@@ -571,7 +477,6 @@ class AddServerFlightShuttleMock extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 16),
-            // Server Name mock
             const Padding(
               padding: EdgeInsets.only(bottom: 16),
               child: TextField(
@@ -582,7 +487,6 @@ class AddServerFlightShuttleMock extends StatelessWidget {
                 ),
               ),
             ),
-            // Server Type mock
             Padding(
               padding: const EdgeInsets.only(bottom: 16),
               child: DropdownButtonFormField<String>(
@@ -597,7 +501,6 @@ class AddServerFlightShuttleMock extends StatelessWidget {
                 onChanged: (_) {},
               ),
             ),
-            // Version mock
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
@@ -620,7 +523,6 @@ class AddServerFlightShuttleMock extends StatelessWidget {
                 const SizedBox(height: 24),
               ],
             ),
-            // RAM Mock
             Builder(
               builder: (BuildContext context) {
                 final double totalRamMb = AddServerWindow.cachedTotalRamMb ?? 4096.0;
@@ -695,7 +597,6 @@ class AddServerFlightShuttleMock extends StatelessWidget {
                 );
               },
             ),
-            // Buttons Mock
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: <Widget>[

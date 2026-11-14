@@ -2,22 +2,26 @@ import 'dart:async';
 import 'dart:io';
 import 'package:googleapis/drive/v3.dart' as drive;
 
-class GoogleDriveUser {
-  final String email;
-  final String? displayName;
-  final String? photoUrl;
+import 'package:bifrost/Models/google_drive_user.dart';
 
-  GoogleDriveUser({
-    required this.email,
-    this.displayName,
-    this.photoUrl,
-  });
-}
+export 'package:bifrost/Models/google_drive_user.dart';
 
 class GoogleDriveSyncService {
   GoogleDriveSyncService._internal();
   
   static final GoogleDriveSyncService instance = GoogleDriveSyncService._internal();
+
+  static String syncZipNameFor(String serverName) {
+    final String sanitized = serverName.replaceAll(RegExp(r'[^a-zA-Z0-9_]'), '_');
+    return 'bifrost_sync_$sanitized.zip';
+  }
+
+  static String serverNameFromSyncZip(String filename) {
+    return filename
+        .replaceAll('bifrost_sync_', '')
+        .replaceAll('.zip', '')
+        .replaceAll('_', ' ');
+  }
 
   GoogleDriveUser? get currentUser => null;
   

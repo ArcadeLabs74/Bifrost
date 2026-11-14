@@ -1,8 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:device_info_plus/device_info_plus.dart';
-import 'package:bifrost/Components/add_server_window.dart';
+import 'package:bifrost/Services/device_service.dart';
 import 'package:bifrost/Models/bifrost_server.dart';
 import 'package:bifrost/Services/server_manager_service.dart';
 import 'package:bifrost/Services/google_drive_sync_service.dart';
@@ -75,32 +74,10 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
   }
 
   Future<void> _loadDeviceRam() async {
-    if (AddServerWindow.cachedTotalRamMb != null) {
-      if (mounted) {
-        setState(() {
-          _totalRamMb = AddServerWindow.cachedTotalRamMb!;
-        });
-      }
-      return;
-    }
-
-    try {
-      double total = 4096;
-      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-        final deviceInfo = DeviceInfoPlugin();
-        final androidInfo = await deviceInfo.androidInfo;
-        if (androidInfo.physicalRamSize > 0) {
-          total = androidInfo.physicalRamSize.toDouble();
-        }
-      }
-      AddServerWindow.cachedTotalRamMb = total;
-    } catch (_) {
-      AddServerWindow.cachedTotalRamMb = 4096;
-    }
-
+    final double total = await DeviceService.getTotalRamMb();
     if (mounted) {
       setState(() {
-        _totalRamMb = AddServerWindow.cachedTotalRamMb!;
+        _totalRamMb = total;
       });
     }
   }
@@ -160,7 +137,7 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
       
       String? matchedFileId;
       if (server != null) {
-        final expectedName = 'bifrost_sync_${server.name.replaceAll(RegExp(r'[^a-zA-Z0-9_]'), '_')}.zip';
+        final expectedName = GoogleDriveSyncService.syncZipNameFor(server.name);
         final currentUserEmail = _driveService.currentUser?.email;
         for (final file in files) {
           if (file.name == expectedName) {
@@ -363,10 +340,7 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
   }
 
   String _cleanFileName(String name) {
-    return name
-        .replaceAll('bifrost_sync_', '')
-        .replaceAll('.zip', '')
-        .replaceAll('_', ' ');
+    return GoogleDriveSyncService.serverNameFromSyncZip(name);
   }
 
   Map<String, String>? _parseBifrostMetadata(String? description) {
@@ -610,7 +584,6 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
             const SizedBox(height: 16),
           ],
 
-          // Account Connection Card
           _AccountConnectionCard(
             user: user,
             onSignIn: _signIn,
@@ -619,7 +592,6 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
           const SizedBox(height: 16),
 
           if (user != null) ...[
-            // Sync & Playtime Card
             if (server != null) ...[
               _SyncControlsCard(
                 server: server,
@@ -633,7 +605,6 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
               const SizedBox(height: 16),
             ],
 
-            // Share section (only available if we have already synced and have a file ID)
             if (server != null && _currentFileId != null) ...[
               _ShareSectionCard(
                 emailController: _emailController,
@@ -646,7 +617,6 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
               const SizedBox(height: 16),
             ],
 
-            // Friends' Shared Worlds
             _FriendsWorldsCard(
               sharedFiles: _sharedWorlds.where((file) {
                 // Filter out current user's file to show friend worlds by checking ownership
@@ -659,7 +629,7 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
                 
                 // Fallback to name check if owner details are not available
                 if (server != null) {
-                  final expectedName = 'bifrost_sync_${server.name.replaceAll(RegExp(r'[^a-zA-Z0-9_]'), '_')}.zip';
+                  final expectedName = GoogleDriveSyncService.syncZipNameFor(server.name);
                   return file.name != expectedName;
                 }
                 return true;

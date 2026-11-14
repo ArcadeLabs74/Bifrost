@@ -252,22 +252,18 @@ class BifrostFlightShuttle extends StatelessWidget {
         final double shapeT = expressiveCurve.transform(t);
         final double colorT = Curves.easeOutCubic.transform(t);
 
-        // Interpolate background color - swap start/end colors based on transition direction
         final Color startColor = isPush ? closedColor : openColor;
         final Color endColor = isPush ? openColor : closedColor;
         final Color backgroundColor = Color.lerp(startColor, endColor, colorT) ?? endColor;
 
-        // Interpolate border radius - swap start/end radius based on transition direction
         final double startRadius = isPush ? closedRadius : openRadius;
         final double endRadius = isPush ? openRadius : closedRadius;
         final double borderRadius = startRadius + (endRadius - startRadius) * shapeT;
 
-        // Interpolate elevation - swap start/end elevation based on transition direction
         final double startElevation = isPush ? closedElevation : openElevation;
         final double endElevation = isPush ? openElevation : closedElevation;
         final double elevation = startElevation + (endElevation - startElevation) * shapeT;
 
-        // Cross-fade the children based on size progress (animation.value)
         final double sizeVal = animation.value;
         Widget content;
         if (sizeVal < 0.45) {

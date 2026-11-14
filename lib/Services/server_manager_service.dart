@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:bifrost/Components/add_server_window.dart';
+import 'package:bifrost/Models/add_server_result.dart';
+import 'package:bifrost/Models/server_jar_artifact.dart';
 import 'package:bifrost/Models/bifrost_server.dart';
 import 'package:bifrost/Models/player_record.dart';
 import 'package:bifrost/Services/google_drive_sync_service.dart';
@@ -17,7 +18,7 @@ import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:bifrost/Services/discord_webhook_service.dart';
-import 'package:bifrost/Components/theme.dart';
+import 'package:bifrost/Utils/app_colors.dart';
 import 'package:bifrost/Utils/settings_repository.dart';
 
 
@@ -58,8 +59,6 @@ class ServerManagerService extends ChangeNotifier {
     );
   }
 
-  static bool enableAndroidNotificationForTesting = false;
-
   final OfficialServerDownloadService _officialServerDownloadService;
   final PaperJarService _paperJarService;
   final ServerStorageService _serverStorageService;
@@ -98,7 +97,7 @@ class ServerManagerService extends ChangeNotifier {
   }
 
   void _updateNativeNotification(BifrostServer server) {
-    if (Platform.isAndroid || enableAndroidNotificationForTesting) {
+    if (Platform.isAndroid) {
       _localRuntimeService.updateNotification(
         name: server.name,
         type: server.type,
@@ -285,7 +284,7 @@ class ServerManagerService extends ChangeNotifier {
       if (_isCreateCancelled) {
         throw const ServerCreateCancelledException();
       }
-      final _ResolvedServerDownload downloadResult =
+      final ServerJarDownloadResult downloadResult =
           await _downloadServerJar(newServer, storageResult);
       if (_isCreateCancelled) {
         throw const ServerCreateCancelledException();
@@ -298,7 +297,7 @@ class ServerManagerService extends ChangeNotifier {
           'minecraftVersion': downloadResult.artifact.minecraftVersion,
           'fileName': downloadResult.artifact.fileName,
           'downloadUrl': downloadResult.artifact.downloadUrl.toString(),
-          'sha1': downloadResult.artifact.sha1,
+          'sha1': downloadResult.artifact.sha1 ?? downloadResult.artifact.sha256,
           'buildId': downloadResult.artifact.buildId,
           'channel': downloadResult.artifact.channel,
           'path': downloadResult.destinationFile.path,
@@ -311,16 +310,15 @@ class ServerManagerService extends ChangeNotifier {
       if (storageResult != null) {
         try {
           await _serverStorageService.deleteServerDirectory(storageResult.serverDirectory.path);
-        } catch (_) {}
+        } catch (cleanupError) {
+          debugPrint('Failed to clean up partial server directory: $cleanupError');
+        }
       }
       if (_isCreateCancelled) {
         lastErrorMessage = 'Server creation cancelled.';
         return 'Server creation cancelled.';
       }
-      if (error is OfficialServerDownloadException) {
-        lastErrorMessage = error.message;
-        return error.message;
-      } else if (error is PaperJarDownloadException) {
+      if (error is ServerJarDownloadException) {
         lastErrorMessage = error.message;
         return error.message;
       } else if (error is ServerStorageException) {
@@ -340,67 +338,44 @@ class ServerManagerService extends ChangeNotifier {
     }
   }
 
-  Future<_ResolvedServerDownload> _downloadServerJar(
+  ServerJarProvider _getJarProvider(String serverType) {
+    if (serverType.toLowerCase() == 'paper') {
+      return _paperJarService;
+    }
+    return _officialServerDownloadService;
+  }
+
+  Future<ServerJarDownloadResult> _downloadServerJar(
     AddServerResult newServer,
     ServerStorageResult storageResult,
   ) async {
     if (_isCreateCancelled) {
       throw const ServerCreateCancelledException();
     }
-    if (newServer.serverType.toLowerCase() == 'paper') {
-      final PaperJarArtifact artifact = await _paperJarService.resolveArtifact(
-        newServer.version,
-      );
-      if (_isCreateCancelled) {
-        throw const ServerCreateCancelledException();
-      }
-      activeDownloadFileName = artifact.fileName;
-      notifyListeners();
-      final PaperJarDownloadResult result = await _paperJarService
-          .downloadResolvedArtifact(
-            artifact: artifact,
-            storage: storageResult,
-            onProgress: (int receivedBytes, int? totalBytes) {
-              if (_isCreateCancelled) {
-                throw const ServerCreateCancelledException();
-              }
-              downloadedBytes = receivedBytes;
-              totalDownloadBytes = totalBytes;
-              final DateTime now = DateTime.now();
-              if (now.difference(_lastProgressNotify).inMilliseconds > 16) {
-                _lastProgressNotify = now;
-                notifyListeners();
-              }
-            },
-          );
-      return _ResolvedServerDownload.fromPaper(result);
-    }
-
-    final OfficialServerArtifact artifact = await _officialServerDownloadService
-        .resolveArtifact(newServer);
+    final ServerJarProvider provider = _getJarProvider(newServer.serverType);
+    final ServerJarArtifact artifact = await provider.resolveArtifact(newServer.version);
     if (_isCreateCancelled) {
       throw const ServerCreateCancelledException();
     }
     activeDownloadFileName = artifact.fileName;
     notifyListeners();
-    final OfficialServerDownloadResult result =
-        await _officialServerDownloadService.downloadResolvedArtifact(
-          artifact: artifact,
-          storage: storageResult,
-          onProgress: (int receivedBytes, int? totalBytes) {
-            if (_isCreateCancelled) {
-              throw const ServerCreateCancelledException();
-            }
-            downloadedBytes = receivedBytes;
-            totalDownloadBytes = totalBytes;
-            final DateTime now = DateTime.now();
-            if (now.difference(_lastProgressNotify).inMilliseconds > 16) {
-              _lastProgressNotify = now;
-              notifyListeners();
-            }
-          },
-        );
-    return _ResolvedServerDownload.fromOfficial(result);
+
+    return provider.downloadResolvedArtifact(
+      artifact: artifact,
+      storage: storageResult,
+      onProgress: (int receivedBytes, int? totalBytes) {
+        if (_isCreateCancelled) {
+          throw const ServerCreateCancelledException();
+        }
+        downloadedBytes = receivedBytes;
+        totalDownloadBytes = totalBytes;
+        final DateTime now = DateTime.now();
+        if (now.difference(_lastProgressNotify).inMilliseconds > 16) {
+          _lastProgressNotify = now;
+          notifyListeners();
+        }
+      },
+    );
   }
 
   Future<String?> deleteServer(BifrostServer server) async {
@@ -410,10 +385,12 @@ class ServerManagerService extends ChangeNotifier {
       }
       if (_lastStartedServerPath == server.path) {
         _lastStartedServerPath = null;
-        if (Platform.isAndroid || enableAndroidNotificationForTesting) {
+        if (Platform.isAndroid) {
           try {
             await _localRuntimeService.cancelNotification();
-          } catch (_) {}
+          } catch (e) {
+            debugPrint('Failed to cancel Android notification on server deletion: $e');
+          }
         }
         final SharedPreferences prefs = await SharedPreferences.getInstance();
         await prefs.remove('last_started_server_path');
@@ -836,199 +813,6 @@ class ServerManagerService extends ChangeNotifier {
       );
   }
 
-  Future<Map<String, dynamic>> readPlayerDataAndStats(
-    BifrostServer server,
-    String playerName,
-  ) async {
-    Map<String, dynamic>? liveData;
-    if (server.isOnline && !_looksLikeUuid(playerName)) {
-      // Trigger a save-all BEFORE reading anything so .dat files are current.
-      try {
-        await sendServerCommand(server: server, command: 'save-all flush');
-        await Future<void>.delayed(const Duration(milliseconds: 1200));
-      } catch (e) {
-        debugPrint('Failed to save-all before loading player data: $e');
-      }
-      try {
-        liveData = await _readLivePlayerInventory(server, playerName);
-      } catch (e) {
-        debugPrint('Failed to read live player inventory: $e');
-      }
-    }
-
-    // Always attempt UUID resolution from SharedPreferences.
-    String storedLookup = playerName;
-    if (!_looksLikeUuid(playerName)) {
-      storedLookup =
-          await _loadKnownPlayerUuidFor(server.path, playerName) ?? playerName;
-    }
-
-    final Map<String, dynamic> storedData = await _serverStorageService.readPlayerDataAndStats(
-      server.path,
-      storedLookup,
-    );
-    final String? storedUuid = storedData['uuid'] as String?;
-    if (storedUuid != null && storedUuid.isNotEmpty && !_looksLikeUuid(playerName)) {
-      unawaited(_saveKnownPlayerUuidFor(server.path, playerName, storedUuid));
-    }
-
-    // If we didn't attempt live data at all (server offline), return stored data directly.
-    if (liveData == null) {
-      return storedData;
-    }
-
-    final List<Map<String, dynamic>> liveInventory =
-        liveData['inventory'] as List<Map<String, dynamic>>;
-    final List<Map<String, dynamic>> liveEnderChest =
-        liveData['enderChest'] as List<Map<String, dynamic>>;
-
-    // If live commands returned nothing (player not online in-game), just
-    // return the stored .dat data as-is — don't mark it as 'liveInventoryChecked'
-    // which would hide valid stored inventory with a misleading empty message.
-    if (liveInventory.isEmpty && liveEnderChest.isEmpty) {
-      return storedData;
-    }
-
-    // Live data takes priority over stored data for inventory display.
-    return <String, dynamic>{
-      ...storedData,
-      if (liveInventory.isNotEmpty) 'inventory': liveInventory,
-      if (liveEnderChest.isNotEmpty) 'enderChest': liveEnderChest,
-      'inventorySource': 'live',
-    };
-  }
-
-
-  bool _looksLikeUuid(String value) {
-    return RegExp(r'^[0-9a-fA-F-]{32,36}$').hasMatch(value.trim());
-  }
-
-  Future<Map<String, dynamic>> _readLivePlayerInventory(
-    BifrostServer server,
-    String playerName,
-  ) async {
-    await fetchConsoleDeltasFor(server.path);
-
-    final int inventoryStart =
-        (_consoleOutputByServerPath[server.path] ?? '').length;
-    await sendServerCommand(
-      server: server,
-      command: 'data get entity $playerName Inventory',
-    );
-    await Future<void>.delayed(const Duration(milliseconds: 350));
-    String inventoryOutput = await fetchConsoleDeltasFor(server.path);
-    if (inventoryOutput.trim().isEmpty) {
-      await Future<void>.delayed(const Duration(milliseconds: 650));
-      inventoryOutput = await fetchConsoleDeltasFor(server.path);
-    }
-    final String inventoryBuffer = _consoleOutputByServerPath[server.path] ?? '';
-    if (inventoryBuffer.length > inventoryStart) {
-      inventoryOutput = inventoryBuffer.substring(inventoryStart);
-    }
-
-    final int enderStart =
-        (_consoleOutputByServerPath[server.path] ?? '').length;
-    await sendServerCommand(
-      server: server,
-      command: 'data get entity $playerName EnderItems',
-    );
-    await Future<void>.delayed(const Duration(milliseconds: 350));
-    String enderOutput = await fetchConsoleDeltasFor(server.path);
-    if (enderOutput.trim().isEmpty) {
-      await Future<void>.delayed(const Duration(milliseconds: 650));
-      enderOutput = await fetchConsoleDeltasFor(server.path);
-    }
-    final String enderBuffer = _consoleOutputByServerPath[server.path] ?? '';
-    if (enderBuffer.length > enderStart) {
-      enderOutput = enderBuffer.substring(enderStart);
-    }
-
-    return <String, dynamic>{
-      'inventory': _parseLiveInventoryItems(inventoryOutput),
-      'enderChest': _parseLiveInventoryItems(enderOutput),
-    };
-  }
-
-  List<Map<String, dynamic>> _parseLiveInventoryItems(String output) {
-    final List<Map<String, dynamic>> items = <Map<String, dynamic>>[];
-    final RegExp idPattern = RegExp(r'id:\s*"([^"]+)"|id:\s*([\w:.-]+)');
-    final RegExp slotPattern = RegExp(r'Slot:\s*(-?\d+)[bBsSlL]?');
-    final RegExp countPattern = RegExp(r'(?:Count|count):\s*(\d+)[bBsSlL]?');
-
-    for (final String compound in _extractNbtCompounds(output)) {
-      final RegExpMatch? idMatch = idPattern.firstMatch(compound);
-      final RegExpMatch? slotMatch = slotPattern.firstMatch(compound);
-      if (idMatch == null || slotMatch == null) {
-        continue;
-      }
-
-      final String id = idMatch.group(1) ?? idMatch.group(2) ?? '';
-      if (id.isEmpty || id == 'minecraft:air') {
-        continue;
-      }
-
-      final int? slot = int.tryParse(slotMatch.group(1) ?? '');
-      if (slot == null) {
-        continue;
-      }
-
-      final RegExpMatch? countMatch = countPattern.firstMatch(compound);
-      final int count = int.tryParse(countMatch?.group(1) ?? '') ?? 1;
-      items.add(<String, dynamic>{
-        'id': id,
-        'Slot': slot,
-        'Count': count,
-      });
-    }
-
-    return items;
-  }
-
-  List<String> _extractNbtCompounds(String output) {
-    final List<String> compounds = <String>[];
-    int depth = 0;
-    int start = -1;
-    bool inString = false;
-    bool escaped = false;
-
-    for (int index = 0; index < output.length; index += 1) {
-      final String char = output[index];
-      if (inString) {
-        if (escaped) {
-          escaped = false;
-        } else if (char == '\\') {
-          escaped = true;
-        } else if (char == '"') {
-          inString = false;
-        }
-        continue;
-      }
-
-      if (char == '"') {
-        inString = true;
-        continue;
-      }
-
-      if (char == '{') {
-        if (depth == 0) {
-          start = index;
-        }
-        depth += 1;
-      } else if (char == '}') {
-        if (depth > 0) {
-          depth -= 1;
-          if (depth == 0 && start >= 0) {
-            compounds.add(output.substring(start, index + 1));
-            start = -1;
-          }
-        }
-      }
-    }
-
-    return compounds;
-  }
-
-
   Future<bool> isEulaAccepted(BifrostServer server) async {
     try {
       return await _serverStorageService.isEulaAccepted(server.path);
@@ -1407,7 +1191,7 @@ class ServerManagerService extends ChangeNotifier {
       }
 
       final Directory cacheDir = await getTemporaryDirectory();
-      zipFile = File('${cacheDir.path}/bifrost_sync_${server.name.replaceAll(RegExp(r'[^a-zA-Z0-9_]'), '_')}.zip');
+      zipFile = File('${cacheDir.path}/${GoogleDriveSyncService.syncZipNameFor(server.name)}');
 
       if (server.isOnline) {
         await sendServerCommand(server: server, command: 'save-all flush');
@@ -1464,7 +1248,9 @@ class ServerManagerService extends ChangeNotifier {
       if (zipFile != null && zipFile.existsSync()) {
         try {
           zipFile.deleteSync();
-        } catch (_) {}
+        } catch (e) {
+          debugPrint('Failed to delete temporary sync zip file: $e');
+        }
       }
       _isSyncing = false;
       notifyListeners();
@@ -1494,7 +1280,7 @@ class ServerManagerService extends ChangeNotifier {
       }
 
       final Directory cacheDir = await getTemporaryDirectory();
-      zipFile = File('${cacheDir.path}/bifrost_sync_download_${server.name.replaceAll(RegExp(r'[^a-zA-Z0-9_]'), '_')}.zip');
+      zipFile = File('${cacheDir.path}/download_${GoogleDriveSyncService.syncZipNameFor(server.name)}');
 
       await GoogleDriveSyncService.instance.downloadWorldSyncFile(
         fileId: fileId,
@@ -1507,7 +1293,9 @@ class ServerManagerService extends ChangeNotifier {
       if (await worldDir.exists()) {
         try {
           await exportWorldBackup(server);
-        } catch (_) {}
+        } catch (e) {
+          debugPrint('Pre-sync world backup failed, proceeding with sync: $e');
+        }
         await worldDir.delete(recursive: true);
       }
 
@@ -1540,7 +1328,9 @@ class ServerManagerService extends ChangeNotifier {
       if (zipFile != null && zipFile.existsSync()) {
         try {
           zipFile.deleteSync();
-        } catch (_) {}
+        } catch (e) {
+          debugPrint('Failed to delete temporary sync zip file: $e');
+        }
       }
       _isSyncing = false;
       notifyListeners();
@@ -1580,13 +1370,14 @@ class ServerManagerService extends ChangeNotifier {
       return createResult;
     }
 
-    // After loadStoredServers is completed, find the server we just created
     BifrostServer? newServer;
-    try {
-      newServer = _servers.firstWhere(
-        (s) => s.name == uniqueName,
-      );
-    } catch (_) {
+    for (final BifrostServer s in _servers) {
+      if (s.name == uniqueName) {
+        newServer = s;
+        break;
+      }
+    }
+    if (newServer == null) {
       return 'Failed to locate the newly created server.';
     }
 
@@ -1652,24 +1443,18 @@ class ServerManagerService extends ChangeNotifier {
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       final String path = server.path;
-      final bool enabled = prefs.getBool('discord_enabled_$path') ?? false;
-      if (!enabled) {
+      final ServerDiscordSettings settings =
+          await const SettingsRepository().loadServerDiscordSettings(server.path);
+      if (!settings.enabled || settings.webhookUrl.trim().isEmpty) {
         return;
       }
 
-      final String webhookUrl = prefs.getString('discord_webhook_url_$path') ?? '';
-      if (webhookUrl.trim().isEmpty) {
-        return;
-      }
-
-      final String creatorName = prefs.getString('discord_creator_name_$path') ?? 'Host';
-
-      final Color themeColor = AppTheme.getThemeColor(AppSettings.themeNotifier.value);
-      final int embedColor = themeColor.toARGB32() & 0xFFFFFF;
+      final String webhookUrl = settings.webhookUrl;
+      final String creatorName = settings.creatorName;
+      final int embedColor = AppColors.getThemeColorValue(AppSettings.themeNotifier.value);
 
       if (newStatus == 'Running') {
-        final bool notifyStart = prefs.getBool('discord_notify_on_start_$path') ?? true;
-        if (notifyStart) {
+        if (settings.notifyOnStart) {
           final String? address = await _resolveServerAddress();
           await const DiscordWebhookService().sendServerStartedNotification(
             webhookUrl: webhookUrl,
@@ -1683,8 +1468,7 @@ class ServerManagerService extends ChangeNotifier {
         }
       } else if (newStatus == 'Stopped' || newStatus == 'Offline') {
         if (oldStatus == 'Running' || oldStatus == 'Stopping') {
-          final bool notifyStop = prefs.getBool('discord_notify_on_stop_$path') ?? true;
-          if (notifyStop) {
+          if (settings.notifyOnStop) {
             await const DiscordWebhookService().sendServerStoppedNotification(
               webhookUrl: webhookUrl,
               serverName: server.name,
@@ -1704,32 +1488,18 @@ class ServerManagerService extends ChangeNotifier {
     String statusMessage,
   ) async {
     try {
-      final SharedPreferences prefs = await SharedPreferences.getInstance();
-      final String path = server.path;
-      final bool enabled = prefs.getBool('discord_enabled_$path') ?? false;
-      if (!enabled) {
+      final ServerDiscordSettings settings =
+          await const SettingsRepository().loadServerDiscordSettings(server.path);
+      if (!settings.enabled || settings.webhookUrl.trim().isEmpty || !settings.notifyOnSync) {
         return;
       }
 
-      final bool notifySync = prefs.getBool('discord_notify_on_sync_$path') ?? true;
-      if (!notifySync) {
-        return;
-      }
-
-      final String webhookUrl = prefs.getString('discord_webhook_url_$path') ?? '';
-      if (webhookUrl.trim().isEmpty) {
-        return;
-      }
-
-      final String creatorName = prefs.getString('discord_creator_name_$path') ?? 'Host';
-
-      final Color themeColor = AppTheme.getThemeColor(AppSettings.themeNotifier.value);
-      final int embedColor = themeColor.toARGB32() & 0xFFFFFF;
+      final int embedColor = AppColors.getThemeColorValue(AppSettings.themeNotifier.value);
 
       await const DiscordWebhookService().sendWorldSyncedNotification(
-        webhookUrl: webhookUrl,
+        webhookUrl: settings.webhookUrl,
         serverName: server.name,
-        creatorName: creatorName,
+        creatorName: settings.creatorName,
         statusMessage: statusMessage,
         themeColor: embedColor,
       );
@@ -1739,75 +1509,10 @@ class ServerManagerService extends ChangeNotifier {
   }
 
   @override
-  // ignore: must_call_super
   void dispose() {
     _serverStatusPollTimer?.cancel();
-    // Do not call super.dispose() as this is a global singleton
-    // and must remain usable after pages are disposed.
+    super.dispose();
   }
-}
-
-
-class _ResolvedServerArtifact {
-  const _ResolvedServerArtifact({
-    required this.projectName,
-    required this.minecraftVersion,
-    required this.fileName,
-    required this.downloadUrl,
-    this.sha1,
-    this.buildId,
-    this.channel,
-  });
-
-  final String projectName;
-  final String minecraftVersion;
-  final String fileName;
-  final Uri downloadUrl;
-  final String? sha1;
-  final int? buildId;
-  final String? channel;
-}
-
-class _ResolvedServerDownload {
-  const _ResolvedServerDownload({
-    required this.artifact,
-    required this.destinationFile,
-  });
-
-  factory _ResolvedServerDownload.fromOfficial(
-    OfficialServerDownloadResult result,
-  ) {
-    return _ResolvedServerDownload(
-      artifact: _ResolvedServerArtifact(
-        projectName: result.artifact.projectName,
-        minecraftVersion: result.artifact.minecraftVersion,
-        fileName: result.artifact.fileName,
-        downloadUrl: result.artifact.downloadUrl,
-        sha1: result.artifact.sha1,
-        buildId: result.artifact.buildId,
-        channel: result.artifact.channel,
-      ),
-      destinationFile: result.destinationFile,
-    );
-  }
-
-  factory _ResolvedServerDownload.fromPaper(PaperJarDownloadResult result) {
-    return _ResolvedServerDownload(
-      artifact: _ResolvedServerArtifact(
-        projectName: 'paper',
-        minecraftVersion: result.artifact.minecraftVersion,
-        fileName: result.artifact.fileName,
-        downloadUrl: result.artifact.downloadUrl,
-        sha1: result.artifact.sha256,
-        buildId: result.artifact.buildId,
-        channel: result.artifact.channel,
-      ),
-      destinationFile: result.destinationFile,
-    );
-  }
-
-  final _ResolvedServerArtifact artifact;
-  final File destinationFile;
 }
 
 class _MinecraftVersionParts {

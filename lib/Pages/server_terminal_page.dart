@@ -2,10 +2,6 @@ import 'dart:async';
 
 import 'package:bifrost/Components/server_navigation_drawer.dart';
 import 'package:bifrost/Models/bifrost_server.dart';
-import 'package:bifrost/Pages/server_page.dart';
-import 'package:bifrost/Pages/server_players_page.dart';
-import 'package:bifrost/Pages/server_settings_page.dart';
-import 'package:bifrost/Pages/server_world_page.dart';
 import 'package:bifrost/Services/server_manager_service.dart';
 import 'package:flutter/material.dart';
 
@@ -102,61 +98,7 @@ class _TerminalPageState extends State<TerminalPage> {
       endDrawer: ServerNavigationDrawer(
         server: server,
         selectedIndex: ServerDrawerIndex.terminal,
-        onOpenDashboard: () {
-          Navigator.of(context).pop();
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute<ServerPage>(
-              builder: (BuildContext context) {
-                return ServerPage(
-                  serverPath: server.path,
-                  serverManager: widget.serverManager,
-                );
-              },
-            ),
-          );
-        },
-        onOpenTerminal: () {
-          Navigator.of(context).pop();
-        },
-        onOpenPlayers: () {
-          Navigator.of(context).pop();
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute<ServerPlayersPage>(
-              builder: (BuildContext context) {
-                return ServerPlayersPage(
-                  serverPath: server.path,
-                  serverManager: widget.serverManager,
-                );
-              },
-            ),
-          );
-        },
-        onOpenWorld: () {
-          Navigator.of(context).pop();
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute<WorldPage>(
-              builder: (BuildContext context) {
-                return WorldPage(
-                  serverPath: server.path,
-                  serverManager: widget.serverManager,
-                );
-              },
-            ),
-          );
-        },
-        onOpenSettings: () {
-          Navigator.of(context).pop();
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute<ServerSettingsPage>(
-              builder: (BuildContext context) {
-                return ServerSettingsPage(
-                  serverPath: server.path,
-                  serverManager: widget.serverManager,
-                );
-              },
-            ),
-          );
-        },
+        serverManager: widget.serverManager,
       ),
       appBar: AppBar(
         leading: IconButton(

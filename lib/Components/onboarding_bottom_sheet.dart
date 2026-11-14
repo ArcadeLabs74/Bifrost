@@ -1,4 +1,5 @@
 import 'package:bifrost/Services/battery_optimization_service.dart';
+import 'package:bifrost/Services/device_service.dart';
 import 'package:bifrost/Services/server_storage_service.dart';
 import 'package:bifrost/Utils/settings_repository.dart';
 import 'package:flutter/material.dart';
@@ -68,16 +69,7 @@ class _OnboardingBottomSheetState extends State<OnboardingBottomSheet>
     final bool storage = await _serverStorageService.hasAllFilesAccess();
     final bool battery = await _batteryOptimizationService.isIgnoringBatteryOptimizations();
     final String manufacturer = await _batteryOptimizationService.getDeviceManufacturer();
-    final String lowerMan = manufacturer.toLowerCase();
-    final bool isAggressive = lowerMan.contains('oneplus') ||
-        lowerMan.contains('oppo') ||
-        lowerMan.contains('realme') ||
-        lowerMan.contains('xiaomi') ||
-        lowerMan.contains('redmi') ||
-        lowerMan.contains('poco') ||
-        lowerMan.contains('huawei') ||
-        lowerMan.contains('honor') ||
-        lowerMan.contains('vivo');
+    final bool isAggressive = DeviceService.isAggressiveOem(manufacturer);
 
     if (mounted) {
       setState(() {
@@ -143,7 +135,6 @@ class _OnboardingBottomSheetState extends State<OnboardingBottomSheet>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
             const SizedBox(height: 8),
-            // Header
             Row(
               children: [
                 Container(
@@ -189,8 +180,6 @@ class _OnboardingBottomSheetState extends State<OnboardingBottomSheet>
               style: theme.textTheme.bodyMedium,
             ),
             const SizedBox(height: 20),
-
-            // Step 1: Storage Permission Card
             _buildPermissionCard(
               title: 'Storage Access',
               description: 'Required to create server directories, worlds, properties, and configurations.',
@@ -202,8 +191,6 @@ class _OnboardingBottomSheetState extends State<OnboardingBottomSheet>
               theme: theme,
             ),
             const SizedBox(height: 12),
-
-            // Step 2: Battery Optimization Card
             _buildPermissionCard(
               title: 'Unrestricted Battery',
               description: 'Exempts Bifrost from battery limits so the server is not killed and does not disconnect when the phone is locked or in sleep mode.',
@@ -287,8 +274,6 @@ class _OnboardingBottomSheetState extends State<OnboardingBottomSheet>
               ),
             ],
             const SizedBox(height: 28),
-
-            // Finish Button
             FilledButton.icon(
               onPressed: _hasStorageAccess ? _finishOnboarding : null,
               icon: const Icon(Icons.rocket_launch_rounded),

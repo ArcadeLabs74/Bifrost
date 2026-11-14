@@ -7,10 +7,6 @@ import 'package:bifrost/Components/eulawindow.dart';
 import 'package:bifrost/Components/server_navigation_drawer.dart';
 import 'package:bifrost/Components/material_expressive_button.dart';
 import 'package:bifrost/Models/bifrost_server.dart';
-import 'package:bifrost/Pages/server_settings_page.dart';
-import 'package:bifrost/Pages/server_terminal_page.dart';
-import 'package:bifrost/Pages/server_players_page.dart';
-import 'package:bifrost/Pages/server_world_page.dart';
 import 'package:bifrost/Services/server_manager_service.dart';
 import 'package:bifrost/Services/google_drive_sync_service.dart';
 import 'package:bifrost/Utils/settings_repository.dart';
@@ -102,25 +98,27 @@ class _ServerPageState extends State<ServerPage>
       return;
     }
 
-    // 3. Lazy verification: wait 1 second to let page transition finish
-    await Future.delayed(const Duration(seconds: 1));
+    await WidgetsBinding.instance.endOfFrame;
     if (!mounted) return;
 
     var googleSignInUser = GoogleDriveSyncService.instance.currentUser;
     if (googleSignInUser == null) {
       try {
         googleSignInUser = await GoogleDriveSyncService.instance.signInSilently();
-      } catch (_) {}
+      } catch (e) {
+        // Silent sign-in may fail if not previously authenticated or network unavailable.
+        debugPrint('Silent Google Sign-In failed: $e');
+      }
     }
     if (!mounted) return;
 
     if (googleSignInUser != null) {
       try {
-        final String expectedName = 'bifrost_sync_${server.name.replaceAll(RegExp(r'[^a-zA-Z0-9_]'), '_')}.zip';
+        final String expectedName =
+            GoogleDriveSyncService.syncZipNameFor(server.name);
         drive.File? matchedFile;
 
         if (fileId != null) {
-          // Query by cached file ID first
           matchedFile = await GoogleDriveSyncService.instance.getSyncFileById(fileId);
           if (!mounted) return;
 
@@ -426,61 +424,7 @@ class _ServerPageState extends State<ServerPage>
           return ServerNavigationDrawer(
             server: server,
             selectedIndex: ServerDrawerIndex.dashboard,
-            onOpenDashboard: () {
-              Navigator.of(context).pop();
-            },
-            onOpenPlayers: () {
-              Navigator.of(context).pop();
-              Navigator.of(context).pushReplacement(
-                MaterialPageRoute<ServerPlayersPage>(
-                  builder: (BuildContext context) {
-                    return ServerPlayersPage(
-                      serverPath: server.path,
-                      serverManager: widget.serverManager,
-                    );
-                  },
-                ),
-              );
-            },
-            onOpenWorld: () {
-              Navigator.of(context).pop();
-              Navigator.of(context).pushReplacement(
-                MaterialPageRoute<WorldPage>(
-                  builder: (BuildContext context) {
-                    return WorldPage(
-                      serverPath: server.path,
-                      serverManager: widget.serverManager,
-                    );
-                  },
-                ),
-              );
-            },
-            onOpenTerminal: () {
-              Navigator.of(context).pop();
-              Navigator.of(context).pushReplacement(
-                MaterialPageRoute<TerminalPage>(
-                  builder: (BuildContext context) {
-                    return TerminalPage(
-                      serverPath: server.path,
-                      serverManager: widget.serverManager,
-                    );
-                  },
-                ),
-              );
-            },
-            onOpenSettings: () {
-              Navigator.of(context).pop();
-              Navigator.of(context).pushReplacement(
-                MaterialPageRoute<ServerSettingsPage>(
-                  builder: (BuildContext context) {
-                    return ServerSettingsPage(
-                      serverPath: server.path,
-                      serverManager: widget.serverManager,
-                    );
-                  },
-                ),
-              );
-            },
+            serverManager: widget.serverManager,
           );
         },
       ),
