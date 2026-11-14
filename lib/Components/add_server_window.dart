@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:bifrost/Components/bifrost_bounce.dart';
 import 'package:bifrost/Models/add_server_result.dart';
 import 'package:bifrost/Models/server_jar_artifact.dart';
+
+export 'package:bifrost/Models/add_server_result.dart';
 import 'package:bifrost/Services/device_service.dart';
 import 'package:bifrost/Services/paper_jar_service.dart';
 import 'package:bifrost/Services/vanilla_jar_service.dart';

@@ -4,6 +4,7 @@ import 'package:bifrost/Components/add_server_window.dart';
 import 'package:bifrost/Components/bifrost_container_transform.dart';
 import 'package:bifrost/Components/eulawindow.dart';
 import 'package:bifrost/Components/server_card.dart';
+import 'package:bifrost/Models/add_server_result.dart';
 import 'package:bifrost/Models/bifrost_server.dart';
 import 'package:bifrost/Pages/server_page.dart';
 import 'package:bifrost/Components/onboarding_bottom_sheet.dart';

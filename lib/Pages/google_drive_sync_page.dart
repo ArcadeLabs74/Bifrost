@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:bifrost/Services/device_service.dart';
 import 'package:bifrost/Models/bifrost_server.dart';
+import 'package:bifrost/Models/google_drive_user.dart';
 import 'package:bifrost/Services/server_manager_service.dart';
 import 'package:bifrost/Services/google_drive_sync_service.dart';
 
