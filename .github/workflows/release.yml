@@ -55,8 +55,8 @@ jobs:
 
       - name: Move Standard APK
         run: |
-          mkdir -p build/outputs
-          mv build/app/outputs/flutter-apk/app-release.apk build/outputs/Bifrost-${{ github.ref_name }}.apk
+          mkdir -p release-outputs
+          mv build/app/outputs/flutter-apk/app-release.apk release-outputs/Bifrost-${{ github.ref_name }}.apk
 
       # ----------------------------------------------------
       # Build FOSS Version
@@ -76,7 +76,8 @@ jobs:
 
       - name: Move FOSS APK
         run: |
-          mv build/app/outputs/flutter-apk/app-release.apk build/outputs/Bifrost-foss-${{ github.ref_name }}.apk
+          mkdir -p release-outputs
+          mv build/app/outputs/flutter-apk/app-release.apk release-outputs/Bifrost-foss-${{ github.ref_name }}.apk
 
       # ----------------------------------------------------
       # Create Release and Upload Assets
@@ -85,8 +86,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            build/outputs/Bifrost-${{ github.ref_name }}.apk
-            build/outputs/Bifrost-foss-${{ github.ref_name }}.apk
+            release-outputs/Bifrost-${{ github.ref_name }}.apk
+            release-outputs/Bifrost-foss-${{ github.ref_name }}.apk
           draft: false
           prerelease: false
         env:
