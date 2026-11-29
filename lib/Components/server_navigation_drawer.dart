@@ -69,8 +69,17 @@ class ServerNavigationDrawer extends StatelessWidget {
       return;
     }
 
-    Navigator.of(context).pop();
+    Navigator.of(context).pop(); // close the drawer
     if (index == selectedIndex) {
+      return;
+    }
+
+    // Keep the server dashboard underneath every section, so the back
+    // button/gesture from Terminal, Players, World or Settings returns to the
+    // dashboard instead of the server list:
+    //   Home → Dashboard → Section
+    if (index == ServerDrawerIndex.dashboard) {
+      Navigator.of(context).pop();
       return;
     }
 
@@ -83,10 +92,15 @@ class ServerNavigationDrawer extends StatelessWidget {
       _ => throw UnimplementedError('Unknown drawer destination: $index'),
     };
 
-    Navigator.of(context).pushReplacementNamed(
-      routeName,
-      arguments: server.path,
-    );
+    if (selectedIndex == ServerDrawerIndex.dashboard) {
+      Navigator.of(context).pushNamed(routeName, arguments: server.path);
+    } else {
+      // Section → section: replace, so Back still goes to the dashboard.
+      Navigator.of(context).pushReplacementNamed(
+        routeName,
+        arguments: server.path,
+      );
+    }
   }
 
   @override
@@ -260,7 +274,10 @@ class _StatusChipState extends State<_StatusChip>
     final ThemeData theme = Theme.of(context);
     final ColorScheme colors = theme.colorScheme;
 
-    return AnimatedContainer(
+    return Semantics(
+      label: 'Status: ${widget.label}',
+      excludeSemantics: true,
+      child: AnimatedContainer(
       duration: const Duration(milliseconds: 300),
       curve: Curves.easeInOut,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -298,6 +315,7 @@ class _StatusChipState extends State<_StatusChip>
           ),
         ],
       ),
+    ),
     );
   }
 }

@@ -1,3 +1,6 @@
+import 'package:bifrost/Components/readable_width.dart';
+import 'package:bifrost/Models/action_result.dart';
+import 'package:bifrost/Utils/error_text.dart';
 import 'package:bifrost/Components/onboarding_bottom_sheet.dart';
 import 'package:bifrost/Components/theme.dart';
 import 'package:bifrost/Pages/google_drive_sync_page.dart';
@@ -10,6 +13,11 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
+
+part 'bifrost_setting_page/permissions_section.dart';
+part 'bifrost_setting_page/storage_section.dart';
+part 'bifrost_setting_page/preferences_section.dart';
+part 'bifrost_setting_page/support_section.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -35,6 +43,7 @@ class _SettingsPageState extends State<SettingsPage>
   bool _isAggressiveOem = false;
   String _deviceManufacturer = '';
   String _appTheme = 'teal';
+  String _themeMode = 'dark';
   String _resolvedDirectoryPath = ServerDirectorySettings.defaultDirectoryPath;
   String? _statusMessage;
 
@@ -83,6 +92,7 @@ class _SettingsPageState extends State<SettingsPage>
           await _batteryOptimizationService.isIgnoringBatteryOptimizations();
       final bool disableAnimations = await _settingsRepository.loadDisableAnimations();
       final String appTheme = await _settingsRepository.loadAppTheme();
+      final String themeMode = await _settingsRepository.loadThemeMode();
 
       final String manufacturer = await _batteryOptimizationService.getDeviceManufacturer();
       final bool isAggressive = DeviceService.isAggressiveOem(manufacturer);
@@ -97,6 +107,7 @@ class _SettingsPageState extends State<SettingsPage>
         _isBatteryOptimizationIgnored = isBatteryExempt;
         _disableAnimations = disableAnimations;
         _appTheme = appTheme;
+        _themeMode = themeMode;
         _deviceManufacturer = manufacturer;
         _isAggressiveOem = isAggressive;
         _statusMessage = null;
@@ -164,6 +175,10 @@ class _SettingsPageState extends State<SettingsPage>
   Future<void> _saveSettingsQuietly() async {
     final String customPath = _customPathController.text.trim();
     try {
+      // Remember where servers lived before, to offer moving them if the
+      // folder changes.
+      final String previousDirectoryPath =
+          await _serverStorageService.resolveBaseDirectoryPath();
       final ServerDirectorySettings settings = ServerDirectorySettings(
         useDefaultDirectory: _useDefaultDirectory,
         customDirectoryPath: _useDefaultDirectory ? '' : customPath,
@@ -171,6 +186,7 @@ class _SettingsPageState extends State<SettingsPage>
       await _settingsRepository.saveServerDirectorySettings(settings);
       await _settingsRepository.saveDisableAnimations(_disableAnimations);
       await _settingsRepository.saveAppTheme(_appTheme);
+      await _settingsRepository.saveThemeMode(_themeMode);
 
       final String resolvedDirectoryPath = await _serverStorageService
           .resolveBaseDirectoryPath();
@@ -181,12 +197,68 @@ class _SettingsPageState extends State<SettingsPage>
         _resolvedDirectoryPath = resolvedDirectoryPath;
         _statusMessage = null;
       });
+
+      if (_samePath(previousDirectoryPath, resolvedDirectoryPath)) {
+        return;
+      }
+      final List<String> oldServers =
+          await _serverStorageService.listServerFolders(previousDirectoryPath);
+      if (oldServers.isNotEmpty && mounted) {
+        await _offerToMoveServers(previousDirectoryPath, oldServers.length);
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _statusMessage = error.toString().replaceFirst('Exception: ', '');
+        _statusMessage = describeError(error);
       });
     }
+  }
+
+  static bool _samePath(String a, String b) {
+    String clean(String value) => value.replaceAll(RegExp(r'[\\/]+$'), '');
+    return clean(a) == clean(b);
+  }
+
+  /// The servers folder changed but the old one still has servers: they
+  /// would disappear from the list unless moved.
+  Future<void> _offerToMoveServers(String previousDirectoryPath, int count) async {
+    final String servers = count == 1 ? '1 server' : '$count servers';
+    final bool? move = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext context) {
+        return AlertDialog(
+          icon: const Icon(Icons.drive_file_move_rounded),
+          title: Text('Move $servers to the new folder?'),
+          content: Text(
+            'The old folder still has $servers:\n$previousDirectoryPath\n\n'
+            'If you don\'t move them, they won\'t appear in Bifrost until you '
+            'switch back. Moving keeps their worlds and settings.',
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Leave them'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Move'),
+            ),
+          ],
+        );
+      },
+    );
+    if (move != true || !mounted) {
+      return;
+    }
+    setState(() {
+      _statusMessage = 'Moving $servers…';
+    });
+    final ActionResult result =
+        await ServerManagerService().moveServersFrom(previousDirectoryPath);
+    if (!mounted) return;
+    setState(() {
+      _statusMessage = result.message;
+    });
   }
 
   Future<void> _launchKofiUrl() async {
@@ -264,6 +336,9 @@ class _SettingsPageState extends State<SettingsPage>
     super.dispose();
   }
 
+  /// Lets the section widgets in `bifrost_setting_page/` update this state.
+  void _update(VoidCallback change) => setState(change);
+
   Widget _stagger(int index, Widget child) {
     final double start = (index * 0.3).clamp(0.0, 0.6);
     final double end = (start + 0.5).clamp(0.0, 1.0);
@@ -290,619 +365,29 @@ class _SettingsPageState extends State<SettingsPage>
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final ColorScheme colors = theme.colorScheme;
-
-    final TextStyle mainHeaderStyle = theme.textTheme.titleMedium?.copyWith(
-      fontWeight: FontWeight.bold,
-      color: colors.onSurface,
-    ) ?? const TextStyle(fontWeight: FontWeight.bold, fontSize: 16);
-
-    final TextStyle subheadingStyle = theme.textTheme.titleSmall?.copyWith(
-      fontWeight: FontWeight.bold,
-      color: colors.onSurface,
-    ) ?? const TextStyle(fontWeight: FontWeight.bold, fontSize: 14);
-
-    final TextStyle subtextStyle = theme.textTheme.bodySmall?.copyWith(
-      color: colors.onSurfaceVariant,
-    ) ?? TextStyle(fontSize: 12, color: colors.onSurfaceVariant);
-
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
-      body: _isLoading
+      body: ReadableWidth(child: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
               padding: const EdgeInsets.all(16),
               children: <Widget>[
                 // ---- SECTION 1: System & Permissions ----
-                _stagger(
-                  0,
-                  Card(
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                      side: BorderSide(
-                        color: colors.outlineVariant.withValues(alpha: 0.5),
-                      ),
-                    ),
-                    color: colors.surfaceContainerLow,
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Row(
-                            children: [
-                              Icon(Icons.system_security_update_warning_rounded, color: colors.primary, size: 20),
-                              const SizedBox(width: 8),
-                              Text(
-                                'System & Permissions',
-                                style: mainHeaderStyle,
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                          Row(
-                            children: <Widget>[
-                              Icon(
-                                _hasAllFilesAccess
-                                    ? Icons.check_circle_rounded
-                                    : Icons.warning_amber_rounded,
-                                color: _hasAllFilesAccess
-                                    ? colors.primary
-                                    : colors.error,
-                                size: 20,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'Storage Access',
-                                  style: subheadingStyle,
-                                ),
-                              ),
-                              if (_hasAllFilesAccess)
-                                Text(
-                                  'Granted',
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    color: colors.primary,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                )
-                              else
-                                TextButton(
-                                  onPressed: _requestAllFilesAccess,
-                                  style: TextButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 6,
-                                    ),
-                                    minimumSize: Size.zero,
-                                    tapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
-                                  ),
-                                  child: const Text('Grant'),
-                                ),
-                            ],
-                          ),
-                          const Divider(height: 24, thickness: 0.5),
-                          Row(
-                            children: <Widget>[
-                              Icon(
-                                _isBatteryOptimizationIgnored
-                                    ? Icons.check_circle_rounded
-                                    : Icons.warning_amber_rounded,
-                                color: _isBatteryOptimizationIgnored
-                                    ? colors.primary
-                                    : colors.error,
-                                size: 20,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: <Widget>[
-                                    Text(
-                                      'Battery Optimization',
-                                      style: subheadingStyle,
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      _isBatteryOptimizationIgnored
-                                          ? 'Exempt (prevents server disconnection when phone sleeps)'
-                                          : 'Restricted (server may disconnect when phone sleeps)',
-                                      style: subtextStyle,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              if (_isBatteryOptimizationIgnored)
-                                Text(
-                                  'Exempt',
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    color: colors.primary,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                )
-                              else
-                                TextButton(
-                                  onPressed: _requestIgnoreBatteryOptimizations,
-                                  style: TextButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 6,
-                                    ),
-                                    minimumSize: Size.zero,
-                                    tapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
-                                  ),
-                                  child: const Text('Exempt'),
-                                ),
-                            ],
-                          ),
-                          if (_isAggressiveOem && !_isBatteryOptimizationIgnored) ...[
-                            const SizedBox(height: 12),
-                            Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: colors.errorContainer.withValues(alpha: 0.15),
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: colors.error.withValues(alpha: 0.3),
-                                  width: 1.0,
-                                ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: <Widget>[
-                                  Row(
-                                    children: <Widget>[
-                                      Icon(
-                                        Icons.warning_rounded,
-                                        color: colors.error,
-                                        size: 16,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Text(
-                                          '$_deviceManufacturer Device Detected',
-                                          style: theme.textTheme.labelMedium?.copyWith(
-                                            color: colors.error,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    '$_deviceManufacturer devices aggressively restrict background processes in sleep. To prevent server disconnection:\n'
-                                    '1. Tap "Go to App Info" below, go to "Battery" or "Battery usage", and choose "Unrestricted" or enable "Allow background activity".\n'
-                                    '2. In phone settings, go to "Battery" -> "More/Advanced settings" -> disable "Sleep standby optimization".',
-                                    style: subtextStyle.copyWith(
-                                      color: colors.onErrorContainer,
-                                      height: 1.4,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  TextButton.icon(
-                                    onPressed: () async {
-                                      try {
-                                        await _batteryOptimizationService.openAppDetailsSettings();
-                                      } catch (e) {
-                                        if (!context.mounted) return;
-                                        ScaffoldMessenger.of(context).showSnackBar(
-                                          SnackBar(content: Text('Error: ${e.toString()}')),
-                                        );
-                                      }
-                                    },
-                                    icon: const Icon(Icons.info_outline_rounded, size: 16),
-                                    label: const Text('Go to App Info'),
-                                    style: TextButton.styleFrom(
-                                      padding: EdgeInsets.zero,
-                                      minimumSize: Size.zero,
-                                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+                _stagger(0, _PermissionsSection(state: this)),
                 const SizedBox(height: 12),
 
                 // ---- SECTION 2: Storage & Backups ----
-                _stagger(
-                  1,
-                  Card(
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                      side: BorderSide(
-                        color: colors.outlineVariant.withValues(alpha: 0.5),
-                      ),
-                    ),
-                    color: colors.surfaceContainerLow,
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Row(
-                            children: [
-                              Icon(Icons.folder_shared_rounded, color: colors.primary, size: 20),
-                              const SizedBox(width: 8),
-                              Text(
-                                'Storage & Backups',
-                                style: mainHeaderStyle,
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                          Text(
-                            'Server Storage',
-                            style: subheadingStyle,
-                          ),
-                          const SizedBox(height: 4),
-                          SwitchListTile(
-                            contentPadding: EdgeInsets.zero,
-                            dense: true,
-                            title: Text('Use default directory', style: subheadingStyle),
-                            value: _useDefaultDirectory,
-                            onChanged: _setDefaultDirectory,
-                          ),
-                          AnimatedSize(
-                            duration: const Duration(milliseconds: 200),
-                            curve: Curves.easeInOut,
-                            child: !_useDefaultDirectory
-                                ? Padding(
-                                    padding: const EdgeInsets.only(top: 8, bottom: 8),
-                                    child: Row(
-                                      children: <Widget>[
-                                        Expanded(
-                                          child: SizedBox(
-                                            height: 40,
-                                            child: TextField(
-                                              controller: _customPathController,
-                                              style: theme.textTheme.bodyMedium,
-                                              decoration: const InputDecoration(
-                                                isDense: true,
-                                                contentPadding:
-                                                    EdgeInsets.symmetric(
-                                                  horizontal: 12,
-                                                  vertical: 10,
-                                                ),
-                                                labelText: 'Custom path',
-                                                border: OutlineInputBorder(),
-                                              ),
-                                              onChanged: (String value) {
-                                                setState(() {
-                                                  _resolvedDirectoryPath =
-                                                      value.trim().isEmpty
-                                                          ? ServerDirectorySettings
-                                                                .defaultDirectoryPath
-                                                          : value.trim();
-                                                });
-                                                _saveSettingsQuietly();
-                                              },
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        IconButton.filledTonal(
-                                          onPressed: _pickDirectory,
-                                          icon: const Icon(
-                                            Icons.folder_open_rounded,
-                                            size: 20,
-                                          ),
-                                          style: IconButton.styleFrom(
-                                            minimumSize: const Size(40, 40),
-                                            padding: EdgeInsets.zero,
-                                            shape: RoundedRectangleBorder(
-                                              borderRadius:
-                                                  BorderRadius.circular(8),
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  )
-                                : const SizedBox.shrink(),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: <Widget>[
-                                Text(
-                                  'Path: ',
-                                  style: subtextStyle,
-                                ),
-                                Expanded(
-                                  child: SelectableText(
-                                    _resolvedDirectoryPath,
-                                    style: subtextStyle.copyWith(
-                                      fontFamily: 'monospace',
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          AnimatedSize(
-                            duration: const Duration(milliseconds: 200),
-                            curve: Curves.easeInOut,
-                            child: _statusMessage != null
-                                ? Padding(
-                                    padding: const EdgeInsets.only(top: 8),
-                                    child: Text(
-                                      _statusMessage!,
-                                      style: subtextStyle.copyWith(
-                                        color: colors.error,
-                                      ),
-                                    ),
-                                  )
-                                : const SizedBox.shrink(),
-                          ),
-                          const Divider(height: 24, thickness: 0.5),
-                          Text(
-                            'Shared Worlds',
-                            style: subheadingStyle,
-                          ),
-                          const SizedBox(height: 4),
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            dense: true,
-                            title: Text('Manage Shared Worlds', style: subheadingStyle),
-                            subtitle: Text(
-                              'Download co-op worlds shared by your friends',
-                              style: subtextStyle,
-                            ),
-                            trailing: const Icon(
-                              Icons.chevron_right_rounded,
-                              size: 20,
-                            ),
-                            onTap: () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (BuildContext context) => GoogleDriveSyncPage(
-                                    serverPath: null,
-                                    serverManager: ServerManagerService(),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+                _stagger(1, _StorageSection(state: this)),
                 const SizedBox(height: 12),
 
                 // ---- SECTION 3: Application Preferences ----
-                _stagger(
-                  2,
-                  Card(
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                      side: BorderSide(
-                        color: colors.outlineVariant.withValues(alpha: 0.5),
-                      ),
-                    ),
-                    color: colors.surfaceContainerLow,
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Row(
-                            children: [
-                              Icon(Icons.tune_rounded, color: colors.primary, size: 20),
-                              const SizedBox(width: 8),
-                              Text(
-                                'Application Preferences',
-                                style: mainHeaderStyle,
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                          Text(
-                            'UI Behavior',
-                            style: subheadingStyle,
-                          ),
-                          const SizedBox(height: 4),
-                          SwitchListTile(
-                            contentPadding: EdgeInsets.zero,
-                            dense: true,
-                            title: Text('Disable animations', style: subheadingStyle),
-                            value: _disableAnimations,
-                            onChanged: (bool value) {
-                              setState(() {
-                                _disableAnimations = value;
-                              });
-                              _saveSettingsQuietly();
-                            },
-                          ),
-                          const Divider(height: 24, thickness: 0.5),
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            dense: true,
-                            title: Text('Run startup guide', style: subheadingStyle),
-                            subtitle: Text(
-                              'Configure storage and battery optimization settings',
-                              style: subtextStyle,
-                            ),
-                            trailing: const Icon(
-                              Icons.chevron_right_rounded,
-                              size: 20,
-                            ),
-                            onTap: () {
-                              showModalBottomSheet<void>(
-                                context: context,
-                                isScrollControlled: true,
-                                builder: (BuildContext context) =>
-                                    const OnboardingBottomSheet(),
-                              ).then((_) => _refreshPermissionStatus());
-                            },
-                          ),
-                          const Divider(height: 24, thickness: 0.5),
-                          Text(
-                            'Appearance Theme',
-                            style: subheadingStyle,
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: <Widget>[
-                              Expanded(
-                                child: DropdownButtonFormField<String>(
-                                  initialValue: _appTheme,
-                                  decoration: const InputDecoration(
-                                    isDense: true,
-                                    contentPadding: EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 10,
-                                    ),
-                                    labelText: 'Theme',
-                                    border: OutlineInputBorder(),
-                                  ),
-                                  items: const <DropdownMenuItem<String>>[
-                                    DropdownMenuItem<String>(
-                                      value: 'teal',
-                                      child: Text('Classic Teal'),
-                                    ),
-                                    DropdownMenuItem<String>(
-                                      value: 'main',
-                                      child: Text('Midnight Green'),
-                                    ),
-                                    DropdownMenuItem<String>(
-                                      value: 'tactical',
-                                      child: Text('Tactical HUD'),
-                                    ),
-                                  ],
-                                  onChanged: (String? value) {
-                                    if (value != null) {
-                                      setState(() {
-                                        _appTheme = value;
-                                      });
-                                      _saveSettingsQuietly();
-                                    }
-                                  },
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Container(
-                                width: 24,
-                                height: 24,
-                                decoration: BoxDecoration(
-                                  color: _getThemeColor(_appTheme),
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: colors.outline,
-                                    width: 1.5,
-                                  ),
-                                  boxShadow: <BoxShadow>[
-                                    BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.2),
-                                      blurRadius: 4,
-                                      offset: const Offset(0, 2),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+                _stagger(2, _PreferencesSection(state: this)),
                 const SizedBox(height: 12),
 
                 // ---- SECTION 4: Support & Project ----
-                _stagger(
-                  3,
-                  Card(
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                      side: BorderSide(
-                        color: colors.outlineVariant.withValues(alpha: 0.5),
-                      ),
-                    ),
-                    color: colors.surfaceContainerLow,
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Row(
-                            children: [
-                              Icon(Icons.favorite_rounded, color: colors.primary, size: 20),
-                              const SizedBox(width: 8),
-                              Text(
-                                'Support Project',
-                                style: mainHeaderStyle,
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            dense: true,
-                            leading: Icon(
-                              Icons.coffee_rounded,
-                              color: colors.primary,
-                            ),
-                            title: Text('Buy me a coffee', style: subheadingStyle),
-                            subtitle: Text(
-                              'Support Bifrost development on Ko-fi',
-                              style: subtextStyle,
-                            ),
-                            trailing: const Icon(
-                              Icons.open_in_new_rounded,
-                              size: 18,
-                            ),
-                            onTap: _launchKofiUrl,
-                          ),
-                          const Divider(height: 24, thickness: 0.5),
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            dense: true,
-                            leading: Icon(
-                              Icons.description_rounded,
-                              color: colors.primary,
-                            ),
-                            title: Text('Licenses', style: subheadingStyle),
-                            subtitle: Text(
-                              'View licenses for Bifrost and its dependencies',
-                              style: subtextStyle,
-                            ),
-                            trailing: const Icon(
-                              Icons.chevron_right_rounded,
-                              size: 18,
-                            ),
-                            onTap: () {
-                              showLicensePage(
-                                context: context,
-                                applicationName: 'Bifrost',
-                                applicationVersion: '1.0.0',
-                                applicationLegalese: '© 2026 Arcade Labs',
-                              );
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+                _stagger(3, _SupportSection(state: this)),
               ],
-            ),
+            )),
     );
   }
 }

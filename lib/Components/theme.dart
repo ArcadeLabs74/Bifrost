@@ -7,8 +7,16 @@ abstract class BifrostTheme {
   String get id;
   String get name;
   Color get previewColor;
+
+  /// Background for the dark variant (null = the scheme's surface).
   Color? get scaffoldBackgroundColor;
+
+  /// The dark colour scheme (Bifrost's original look).
   ColorScheme get colorScheme;
+
+  /// The light colour scheme, used in light mode or when following a light
+  /// system setting.
+  ColorScheme get lightColorScheme;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -59,6 +67,12 @@ class MidnightGreenTheme implements BifrostTheme {
         surfaceContainerHigh: AppColors.surface,
         surfaceContainerHighest: AppColors.border,
       );
+
+  @override
+  ColorScheme get lightColorScheme => ColorScheme.fromSeed(
+        seedColor: AppColors.primary,
+        brightness: Brightness.light,
+      );
 }
 
 /// 2. Classic Teal Theme Module
@@ -79,6 +93,12 @@ class ClassicTealTheme implements BifrostTheme {
   ColorScheme get colorScheme => ColorScheme.fromSeed(
         seedColor: const Color(0xFF00838F),
         brightness: Brightness.dark,
+      );
+
+  @override
+  ColorScheme get lightColorScheme => ColorScheme.fromSeed(
+        seedColor: const Color(0xFF00838F),
+        brightness: Brightness.light,
       );
 }
 
@@ -126,6 +146,37 @@ class TacticalHudTheme implements BifrostTheme {
         surfaceContainerHigh: const Color(0xFF1A222C),
         surfaceContainerHighest: const Color(0xFF24303F),
       );
+
+  @override
+  ColorScheme get lightColorScheme => ColorScheme.fromSeed(
+        seedColor: const Color(0xFF00A896),
+        brightness: Brightness.light,
+      );
+}
+
+/// 4. Material You: colours from the user's wallpaper (Android 12+).
+///
+/// The real schemes come from `DynamicColorBuilder` in `main.dart` and are
+/// passed to [AppTheme.buildTheme]. On devices without dynamic colour these
+/// teal fallbacks are used.
+class MaterialYouTheme implements BifrostTheme {
+  @override
+  String get id => AppTheme.dynamicThemeId;
+
+  @override
+  String get name => 'Wallpaper colours (Material You)';
+
+  @override
+  Color get previewColor => const Color(0xFF6750A4);
+
+  @override
+  Color? get scaffoldBackgroundColor => null;
+
+  @override
+  ColorScheme get colorScheme => ClassicTealTheme().colorScheme;
+
+  @override
+  ColorScheme get lightColorScheme => ClassicTealTheme().lightColorScheme;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -133,12 +184,23 @@ class TacticalHudTheme implements BifrostTheme {
 // ─────────────────────────────────────────────────────────────────────────────
 
 class AppTheme {
+  /// Theme id that follows the wallpaper (Material You).
+  static const String dynamicThemeId = 'dynamic';
+
   /// The central registry of modular themes.
   static final Map<String, BifrostTheme> _themes = {
     'main': MidnightGreenTheme(),
     'teal': ClassicTealTheme(),
     'tactical': TacticalHudTheme(),
+    dynamicThemeId: MaterialYouTheme(),
   };
+
+  /// Parses the stored theme mode ('dark', 'light', 'system').
+  static ThemeMode themeModeFrom(String value) => switch (value) {
+        'light' => ThemeMode.light,
+        'system' => ThemeMode.system,
+        _ => ThemeMode.dark,
+      };
 
   /// Returns a list of all registered themes.
   static List<BifrostTheme> get allThemes => _themes.values.toList();
@@ -153,15 +215,26 @@ class AppTheme {
     return getTheme(themeId).previewColor;
   }
 
-  /// Builds a complete material 3 [ThemeData] from a theme ID.
-  static ThemeData buildTheme(String themeId) {
+  /// Builds a complete Material 3 [ThemeData] from a theme ID.
+  ///
+  /// [brightness] picks the dark (default) or light variant. For the
+  /// Material You theme, pass the wallpaper scheme as [dynamicScheme].
+  static ThemeData buildTheme(
+    String themeId, {
+    Brightness brightness = Brightness.dark,
+    ColorScheme? dynamicScheme,
+  }) {
     final BifrostTheme theme = getTheme(themeId);
-    final ColorScheme colorScheme = theme.colorScheme;
-    final Color? scaffoldBackgroundColor = theme.scaffoldBackgroundColor;
+    final bool isDark = brightness == Brightness.dark;
+    final ColorScheme colorScheme = themeId == dynamicThemeId && dynamicScheme != null
+        ? dynamicScheme
+        : (isDark ? theme.colorScheme : theme.lightColorScheme);
+    final Color? scaffoldBackgroundColor =
+        isDark && themeId != dynamicThemeId ? theme.scaffoldBackgroundColor : null;
 
     return ThemeData(
       useMaterial3: true,
-      brightness: Brightness.dark,
+      brightness: colorScheme.brightness,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: scaffoldBackgroundColor,
 

@@ -1,10 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
-
 import 'package:bifrost/Models/add_server_result.dart';
 import 'package:bifrost/Models/player_record.dart';
+import 'package:bifrost/Services/Server/server_keys.dart';
+import 'package:bifrost/Services/Storage/player_list_store.dart';
+import 'package:bifrost/Services/Storage/server_properties_store.dart';
+import 'package:bifrost/Services/Storage/storage_files.dart';
+import 'package:bifrost/Services/Storage/world_store.dart';
 import 'package:bifrost/Services/storage_access_service.dart';
 import 'package:bifrost/Utils/settings_repository.dart';
 import 'package:path/path.dart' as path;
@@ -57,11 +60,102 @@ class ServerStorageService {
   const ServerStorageService({
     SettingsRepository settingsRepository = const SettingsRepository(),
     StorageAccessService storageAccessService = const StorageAccessService(),
+    ServerPropertiesStore properties = const ServerPropertiesStore(),
+    WorldStore worlds = const WorldStore(),
+    PlayerListStore players = const PlayerListStore(),
   }) : _settingsRepository = settingsRepository,
-       _storageAccessService = storageAccessService;
+       _storageAccessService = storageAccessService,
+       _properties = properties,
+       _worlds = worlds,
+       _players = players;
 
   final SettingsRepository _settingsRepository;
   final StorageAccessService _storageAccessService;
+  final ServerPropertiesStore _properties;
+  final WorldStore _worlds;
+  final PlayerListStore _players;
+
+  // ------------------------------------------------ delegated: properties
+
+  Future<Map<String, String>> readServerProperties(String serverPath) =>
+      _properties.readServerProperties(serverPath);
+
+  Future<void> updateServerProperty({
+    required String serverPath,
+    required String key,
+    required String value,
+  }) =>
+      _properties.updateServerProperty(serverPath: serverPath, key: key, value: value);
+
+  Future<bool> isEulaAccepted(String serverPath) => _properties.isEulaAccepted(serverPath);
+
+  Future<void> acceptEula(String serverPath) => _properties.acceptEula(serverPath);
+
+  // ---------------------------------------------------- delegated: worlds
+
+  /// See [WorldStore.resolveWorldDirectoryPath].
+  Future<String> resolveWorldDirectoryPath(String serverPath) =>
+      _worlds.resolveWorldDirectoryPath(serverPath);
+
+  /// See [WorldStore.replaceWorld].
+  Future<String?> replaceWorld({
+    required String serverPath,
+    required Future<void> Function(Directory staging) fill,
+    String backupLabel = 'replace',
+  }) =>
+      _worlds.replaceWorld(serverPath: serverPath, fill: fill, backupLabel: backupLabel);
+
+  Future<bool> hasGeneratedWorld(String serverPath) => _worlds.hasGeneratedWorld(serverPath);
+
+  Future<String> exportWorldBackup(String serverPath) => _worlds.exportWorldBackup(serverPath);
+
+  Future<String?> importWorldFromDirectory({
+    required String serverPath,
+    required String sourcePath,
+  }) =>
+      _worlds.importWorldFromDirectory(serverPath: serverPath, sourcePath: sourcePath);
+
+  Future<({String seed, String? backupPath})> regenerateWorldWithRandomSeed(
+    String serverPath,
+  ) =>
+      _worlds.regenerateWorldWithRandomSeed(serverPath);
+
+  // --------------------------------------------------- delegated: players
+
+  Future<Map<String, List<String>>> readPlayerAccessLists(String serverPath) =>
+      _players.readPlayerAccessLists(serverPath);
+
+  Future<void> addPlayerAccessEntryOffline({
+    required String serverPath,
+    required String storageKey,
+    required String value,
+    String? uuid,
+  }) =>
+      _players.addPlayerAccessEntryOffline(
+        serverPath: serverPath,
+        storageKey: storageKey,
+        value: value,
+        uuid: uuid,
+      );
+
+  Future<void> removePlayerAccessEntryOffline({
+    required String serverPath,
+    required String storageKey,
+    required String value,
+  }) =>
+      _players.removePlayerAccessEntryOffline(
+        serverPath: serverPath,
+        storageKey: storageKey,
+        value: value,
+      );
+
+  Future<List<String>> readPlayedPlayers(String serverPath) =>
+      _players.readPlayedPlayers(serverPath);
+
+  Future<List<PlayerRecord>> readPlayerRecords(String serverPath) =>
+      _players.readPlayerRecords(serverPath);
+
+  // ------------------------------------------------------- server folders
 
   /// Returns `true` when the app has full filesystem access.
   Future<bool> hasAllFilesAccess() {
@@ -116,6 +210,7 @@ class ServerStorageService {
       await propertiesFile.writeAsString(_buildServerProperties(server));
       await metadataFile.writeAsString(
         const JsonEncoder.withIndent('  ').convert(<String, Object?>{
+          'id': ServerKeys.newId(),
           'name': server.name,
           'version': server.version,
           'type': server.serverType,
@@ -158,6 +253,7 @@ class ServerStorageService {
       }
 
       final List<Map<String, Object>> servers = <Map<String, Object>>[];
+      final Set<String> seenIds = <String>{};
       await for (final FileSystemEntity entity in baseDirectory.list()) {
         if (entity is! Directory) {
           continue;
@@ -175,7 +271,20 @@ class ServerStorageService {
               jsonDecode(await metadataFile.readAsString()) as Map<String, dynamic>;
           final Map<String, dynamic>? paths = metadata['paths'] as Map<String, dynamic>?;
 
+          // Give servers from older versions (or copied folders that share
+          // an id) their own stable id, used to key their saved settings.
+          String? id = metadata['id'] as String?;
+          if (id == null || id.trim().isEmpty || seenIds.contains(id)) {
+            id = ServerKeys.newId();
+            metadata['id'] = id;
+            await metadataFile.writeAsString(
+              const JsonEncoder.withIndent('  ').convert(metadata),
+            );
+          }
+          seenIds.add(id);
+
           servers.add(<String, Object>{
+            'id': id,
             'name': (metadata['name'] as String?)?.trim().isNotEmpty == true
                 ? metadata['name'] as String
                 : path.basename(entity.path),
@@ -204,6 +313,111 @@ class ServerStorageService {
     } catch (error) {
       throw ServerStorageException('Unable to load stored servers: $error');
     }
+  }
+
+  /// Server folders (those with a `bifrost_server.json`) directly inside
+  /// [baseDirectoryPath]. Empty if the folder doesn't exist.
+  Future<List<String>> listServerFolders(String baseDirectoryPath) async {
+    final Directory base = Directory(baseDirectoryPath);
+    if (!await base.exists()) {
+      return <String>[];
+    }
+    final List<String> folders = <String>[];
+    try {
+      await for (final FileSystemEntity entity in base.list(followLinks: false)) {
+        if (entity is Directory &&
+            await File(path.join(entity.path, 'bifrost_server.json')).exists()) {
+          folders.add(entity.path);
+        }
+      }
+    } on FileSystemException catch (error) {
+      throw ServerStorageException(
+        'Unable to read ${error.path ?? baseDirectoryPath}: ${error.message}',
+      );
+    }
+    folders.sort();
+    return folders;
+  }
+
+  /// Moves a server folder into [newBaseDirectoryPath] and returns its new
+  /// path. Renames when possible, otherwise copies and then deletes the
+  /// original. Absolute paths stored in `bifrost_server.json` (including the
+  /// jar path used to launch) are rewritten to the new location.
+  Future<String> moveServerFolder({
+    required String serverPath,
+    required String newBaseDirectoryPath,
+  }) async {
+    final Directory source = Directory(serverPath);
+    if (!await source.exists()) {
+      throw ServerStorageException('Server folder not found at $serverPath.');
+    }
+    try {
+      final Directory base = Directory(newBaseDirectoryPath);
+      await base.create(recursive: true);
+      await _validateWritableBaseDirectory(base);
+
+      final String name = path.basename(serverPath);
+      String targetPath = path.join(base.path, name);
+      var suffix = 2;
+      while (await Directory(targetPath).exists() || await File(targetPath).exists()) {
+        targetPath = path.join(base.path, '$name-$suffix');
+        suffix++;
+      }
+
+      try {
+        await source.rename(targetPath);
+      } on FileSystemException {
+        // Different storage volume: rename isn't possible, so copy, then
+        // remove the original only after the copy completed.
+        await copyDirectory(source, Directory(targetPath));
+        await source.delete(recursive: true);
+      }
+
+      await _rewriteMetadataPaths(
+        File(path.join(targetPath, 'bifrost_server.json')),
+        from: serverPath,
+        to: targetPath,
+      );
+      return targetPath;
+    } on ServerStorageException {
+      rethrow;
+    } on FileSystemException catch (error) {
+      throw ServerStorageException(
+        'Unable to move ${path.basename(serverPath)}: ${error.message}',
+      );
+    }
+  }
+
+  /// Replaces the [from] prefix with [to] in every path stored in a server's
+  /// metadata file.
+  Future<void> _rewriteMetadataPaths(
+    File metadataFile, {
+    required String from,
+    required String to,
+  }) async {
+    if (!await metadataFile.exists()) {
+      return;
+    }
+    final Object? decoded = jsonDecode(await metadataFile.readAsString());
+    Object? rewrite(Object? value) {
+      if (value is String && path.equals(value, from)) {
+        return to;
+      }
+      if (value is String && path.isWithin(from, value)) {
+        return path.join(to, path.relative(value, from: from));
+      }
+      if (value is Map<String, dynamic>) {
+        return value.map((String key, dynamic v) => MapEntry<String, dynamic>(key, rewrite(v)));
+      }
+      if (value is List<dynamic>) {
+        return value.map(rewrite).toList();
+      }
+      return value;
+    }
+
+    await metadataFile.writeAsString(
+      const JsonEncoder.withIndent('  ').convert(rewrite(decoded)),
+    );
   }
 
   Future<String> resolveBaseDirectoryPath() async {
@@ -399,218 +613,6 @@ class ServerStorageService {
     return false;
   }
 
-  Future<Map<String, String>> readServerProperties(String serverPath) async {
-    try {
-      final File propertiesFile = File(
-        path.join(serverPath, 'server.properties'),
-      );
-      if (!await propertiesFile.exists()) {
-        return <String, String>{};
-      }
-
-      return _parseServerProperties(await propertiesFile.readAsString());
-    } on FileSystemException catch (error) {
-      throw ServerStorageException(
-        'Unable to read server.properties at ${error.path ?? serverPath}: ${error.message}',
-      );
-    } catch (error) {
-      throw ServerStorageException('Unable to read server properties: $error');
-    }
-  }
-
-  Future<String> resolveWorldDirectoryPath(String serverPath) async {
-    final Map<String, String> properties = await readServerProperties(serverPath);
-    final String levelName = properties['level-name']?.trim().isNotEmpty == true
-        ? properties['level-name']!.trim()
-        : 'world';
-    return path.join(serverPath, levelName);
-  }
-
-  Future<String> exportWorldBackup(String serverPath) async {
-    try {
-      final String worldPath = await resolveWorldDirectoryPath(serverPath);
-      final Directory worldDirectory = Directory(worldPath);
-      if (!await worldDirectory.exists()) {
-        throw const ServerStorageException('World folder does not exist yet.');
-      }
-
-      final Directory backupsDirectory = Directory(path.join(serverPath, 'backups'));
-      await backupsDirectory.create(recursive: true);
-      final String stamp = DateTime.now().millisecondsSinceEpoch.toString();
-      final Directory destination = Directory(
-        path.join(backupsDirectory.path, 'world-export-$stamp'),
-      );
-      await _copyDirectory(worldDirectory, destination);
-      return destination.path;
-    } on ServerStorageException {
-      rethrow;
-    } on FileSystemException catch (error) {
-      throw ServerStorageException(
-        'Unable to export world at ${error.path ?? serverPath}: ${error.message}',
-      );
-    } catch (error) {
-      throw ServerStorageException('Unable to export world: $error');
-    }
-  }
-
-  Future<void> importWorldFromDirectory({
-    required String serverPath,
-    required String sourcePath,
-  }) async {
-    try {
-      final Directory sourceDirectory = Directory(sourcePath);
-      if (!await sourceDirectory.exists()) {
-        throw const ServerStorageException('Selected world folder does not exist.');
-      }
-
-      final String worldPath = await resolveWorldDirectoryPath(serverPath);
-      final Directory worldDirectory = Directory(worldPath);
-      if (await worldDirectory.exists()) {
-        final Directory backupsDirectory = Directory(path.join(serverPath, 'backups'));
-        await backupsDirectory.create(recursive: true);
-        final String stamp = DateTime.now().millisecondsSinceEpoch.toString();
-        await _copyDirectory(
-          worldDirectory,
-          Directory(path.join(backupsDirectory.path, 'world-before-import-$stamp')),
-        );
-        await worldDirectory.delete(recursive: true);
-      }
-
-      await _copyDirectory(sourceDirectory, worldDirectory);
-    } on ServerStorageException {
-      rethrow;
-    } on FileSystemException catch (error) {
-      throw ServerStorageException(
-        'Unable to import world at ${error.path ?? sourcePath}: ${error.message}',
-      );
-    } catch (error) {
-      throw ServerStorageException('Unable to import world: $error');
-    }
-  }
-
-  Future<String> regenerateWorldWithRandomSeed(String serverPath) async {
-    try {
-      final String seed = DateTime.now().microsecondsSinceEpoch.toString();
-      final String worldPath = await resolveWorldDirectoryPath(serverPath);
-      final Directory worldDirectory = Directory(worldPath);
-      if (await worldDirectory.exists()) {
-        final Directory backupsDirectory = Directory(path.join(serverPath, 'backups'));
-        await backupsDirectory.create(recursive: true);
-        await _copyDirectory(
-          worldDirectory,
-          Directory(path.join(backupsDirectory.path, 'world-before-regenerate-$seed')),
-        );
-        await worldDirectory.delete(recursive: true);
-      }
-      await updateServerProperty(serverPath: serverPath, key: 'level-seed', value: seed);
-      return seed;
-    } on ServerStorageException {
-      rethrow;
-    } on FileSystemException catch (error) {
-      throw ServerStorageException(
-        'Unable to regenerate world at ${error.path ?? serverPath}: ${error.message}',
-      );
-    } catch (error) {
-      throw ServerStorageException('Unable to regenerate world: $error');
-    }
-  }
-
-  Future<Map<String, List<String>>> readPlayerAccessLists(
-    String serverPath,
-  ) async {
-    return <String, List<String>>{
-      'whitelist': await _readJsonListValues(
-        File(path.join(serverPath, 'whitelist.json')),
-        valueKey: 'name',
-      ),
-      'ops': await _readJsonListValues(
-        File(path.join(serverPath, 'ops.json')),
-        valueKey: 'name',
-      ),
-      'bannedPlayers': await _readJsonListValues(
-        File(path.join(serverPath, 'banned-players.json')),
-        valueKey: 'name',
-      ),
-      'bannedIps': await _readJsonListValues(
-        File(path.join(serverPath, 'banned-ips.json')),
-        valueKey: 'ip',
-      ),
-    };
-  }
-
-  Future<bool> isEulaAccepted(String serverPath) async {
-    try {
-      final File eulaFile = File(path.join(serverPath, 'eula.txt'));
-      if (!await eulaFile.exists()) {
-        return false;
-      }
-      final Map<String, String> eulaProperties = _parseServerProperties(
-        await eulaFile.readAsString(),
-      );
-      return eulaProperties['eula']?.toLowerCase() == 'true';
-    } on FileSystemException {
-      return false;
-    } catch (error) {
-      throw ServerStorageException('Unable to read EULA state: $error');
-    }
-  }
-
-  Future<void> acceptEula(String serverPath) async {
-    try {
-      final File eulaFile = File(path.join(serverPath, 'eula.txt'));
-      await eulaFile.writeAsString('eula=true\n');
-    } on FileSystemException catch (error) {
-      throw ServerStorageException(
-        'Unable to write eula.txt at ${error.path ?? serverPath}: ${error.message}',
-      );
-    } catch (error) {
-      throw ServerStorageException('Unable to accept EULA: $error');
-    }
-  }
-
-  Future<void> updateServerProperty({
-    required String serverPath,
-    required String key,
-    required String value,
-  }) async {
-    try {
-      final File propertiesFile = File(
-        path.join(serverPath, 'server.properties'),
-      );
-      if (!await propertiesFile.exists()) {
-        throw const ServerStorageException(
-          'server.properties is missing for this server.',
-        );
-      }
-
-      final List<String> lines = await propertiesFile.readAsLines();
-      var updated = false;
-      final List<String> nextLines = <String>[
-        for (final String line in lines)
-          if (_propertyLineKey(line) == key) ...<String>[
-            '$key=$value',
-          ] else ...<String>[
-            line,
-          ],
-      ];
-
-      updated = lines.any((String line) => _propertyLineKey(line) == key);
-      if (!updated) {
-        nextLines.add('$key=$value');
-      }
-
-      await propertiesFile.writeAsString('${nextLines.join('\n')}\n');
-    } on ServerStorageException {
-      rethrow;
-    } on FileSystemException catch (error) {
-      throw ServerStorageException(
-        'Unable to update server.properties at ${error.path ?? serverPath}: ${error.message}',
-      );
-    } catch (error) {
-      throw ServerStorageException('Unable to update server property: $error');
-    }
-  }
-
   Future<String> _resolveDefaultBaseDirectoryPath() async {
     if (Platform.isAndroid) {
       // With MANAGE_EXTERNAL_STORAGE, use a well-known public path
@@ -670,45 +672,6 @@ class ServerStorageService {
     return directory;
   }
 
-  Future<void> _copyDirectory(Directory source, Directory destination) async {
-    if (!await destination.exists()) {
-      await destination.create(recursive: true);
-    }
-
-    final List<Directory> subdirectories = <Directory>[];
-    final List<_FileCopyTask> fileTasks = <_FileCopyTask>[];
-
-    await for (final FileSystemEntity entity in source.list(recursive: false)) {
-      final String destinationPath = path.join(
-        destination.path,
-        path.basename(entity.path),
-      );
-      if (entity is Directory) {
-        subdirectories.add(entity);
-      } else if (entity is File) {
-        fileTasks.add(_FileCopyTask(source: entity, destinationPath: destinationPath));
-      }
-    }
-
-    // Copy files in parallel batches to avoid FD exhaustion.
-    const int batchSize = 8;
-    for (var i = 0; i < fileTasks.length; i += batchSize) {
-      final int end = (i + batchSize).clamp(0, fileTasks.length);
-      await Future.wait(
-        fileTasks.sublist(i, end).map(
-          (_FileCopyTask task) => task.source.copy(task.destinationPath),
-        ),
-      );
-    }
-
-    for (final Directory subdirectory in subdirectories) {
-      await _copyDirectory(
-        subdirectory,
-        Directory(path.join(destination.path, path.basename(subdirectory.path))),
-      );
-    }
-  }
-
   String _slugify(String input) {
     final String lower = input.trim().toLowerCase();
     final String hyphenated = lower.replaceAll(RegExp(r'[^a-z0-9]+'), '-');
@@ -740,75 +703,6 @@ class ServerStorageService {
     ].join('\n');
   }
 
-  Map<String, String> _parseServerProperties(String content) {
-    final Map<String, String> properties = <String, String>{};
-    for (final String line in const LineSplitter().convert(content)) {
-      final String? key = _propertyLineKey(line);
-      if (key == null) {
-        continue;
-      }
-      final int separatorIndex = line.indexOf('=');
-      properties[key] = separatorIndex == -1
-          ? ''
-          : line.substring(separatorIndex + 1).trim();
-    }
-    return properties;
-  }
-
-  Future<List<String>> _readJsonListValues(
-    File file, {
-    required String valueKey,
-  }) async {
-    try {
-      if (!await file.exists()) {
-        return <String>[];
-      }
-
-      final String content = await file.readAsString();
-      if (content.trim().isEmpty) {
-        return <String>[];
-      }
-
-      final Object? decoded = jsonDecode(content);
-      if (decoded is! List<dynamic>) {
-        return <String>[];
-      }
-
-      final List<String> values = <String>[];
-      for (final Object? item in decoded) {
-        if (item is! Map<String, dynamic>) {
-          continue;
-        }
-        final String? value = item[valueKey] as String?;
-        if (value != null && value.trim().isNotEmpty) {
-          values.add(value.trim());
-        }
-      }
-      values.sort(
-        (String a, String b) => a.toLowerCase().compareTo(b.toLowerCase()),
-      );
-      return values;
-    } on FileSystemException {
-      return <String>[];
-    } on FormatException {
-      return <String>[];
-    }
-  }
-
-  String? _propertyLineKey(String line) {
-    final String trimmedLine = line.trim();
-    if (trimmedLine.isEmpty || trimmedLine.startsWith('#')) {
-      return null;
-    }
-
-    final int separatorIndex = trimmedLine.indexOf('=');
-    if (separatorIndex == -1) {
-      return trimmedLine;
-    }
-
-    return trimmedLine.substring(0, separatorIndex).trim();
-  }
-
   int _parseMemoryLabelToMb(String memoryLabel) {
     final RegExpMatch? match = RegExp(
       r'([0-9]+(?:\.[0-9]+)?)\s*(GB|MB)',
@@ -826,335 +720,5 @@ class ServerStorageService {
     return mb < 512 ? 512 : mb;
   }
 
-  Future<void> addPlayerAccessEntryOffline({
-    required String serverPath,
-    required String storageKey,
-    required String value,
-  }) async {
-    final File file = _getPlayerAccessFile(serverPath, storageKey);
-    final String valueKey = storageKey == 'bannedIps' ? 'ip' : 'name';
-
-    List<dynamic> list = <dynamic>[];
-    if (await file.exists()) {
-      try {
-        final String content = await file.readAsString();
-        if (content.trim().isNotEmpty) {
-          final Object? decoded = jsonDecode(content);
-          if (decoded is List<dynamic>) {
-            list = decoded;
-          }
-        }
-      } catch (e) {
-        // Fallback to empty list if file is malformed or unreadable.
-        debugPrint('Failed to parse player access file $storageKey: $e');
-      }
-    }
-
-    final bool exists = list.any((dynamic item) {
-      if (item is Map<String, dynamic>) {
-        return (item[valueKey] as String?)?.toLowerCase() == value.toLowerCase();
-      }
-      return false;
-    });
-
-    if (!exists) {
-      final Map<String, dynamic> entry = <String, dynamic>{};
-      if (storageKey == 'bannedIps') {
-        entry['ip'] = value;
-        entry['created'] = DateTime.now().toString();
-        entry['source'] = 'Bifrost';
-        entry['expires'] = 'forever';
-        entry['reason'] = 'Banned by admin';
-      } else {
-        entry['uuid'] = '';
-        entry['name'] = value;
-        if (storageKey == 'ops') {
-          entry['level'] = 4;
-          entry['bypassesPlayerLimit'] = false;
-        } else if (storageKey == 'bannedPlayers') {
-          entry['created'] = DateTime.now().toString();
-          entry['source'] = 'Bifrost';
-          entry['expires'] = 'forever';
-          entry['reason'] = 'Banned by admin';
-        }
-      }
-      list.add(entry);
-      await file.writeAsString(const JsonEncoder.withIndent('  ').convert(list));
-    }
-  }
-
-  Future<void> removePlayerAccessEntryOffline({
-    required String serverPath,
-    required String storageKey,
-    required String value,
-  }) async {
-    final File file = _getPlayerAccessFile(serverPath, storageKey);
-    final String valueKey = storageKey == 'bannedIps' ? 'ip' : 'name';
-
-    if (!await file.exists()) {
-      return;
-    }
-
-    List<dynamic> list = <dynamic>[];
-    try {
-      final String content = await file.readAsString();
-      if (content.trim().isNotEmpty) {
-        final Object? decoded = jsonDecode(content);
-        if (decoded is List<dynamic>) {
-          list = decoded;
-        }
-      }
-    } catch (_) {
-      return;
-    }
-
-    list.removeWhere((dynamic item) {
-      if (item is Map<String, dynamic>) {
-        return (item[valueKey] as String?)?.toLowerCase() == value.toLowerCase();
-      }
-      return false;
-    });
-
-    await file.writeAsString(const JsonEncoder.withIndent('  ').convert(list));
-  }
-
-  File _getPlayerAccessFile(String serverPath, String storageKey) {
-    return switch (storageKey) {
-      'whitelist' => File(path.join(serverPath, 'whitelist.json')),
-      'ops' => File(path.join(serverPath, 'ops.json')),
-      'bannedPlayers' => File(path.join(serverPath, 'banned-players.json')),
-      'bannedIps' => File(path.join(serverPath, 'banned-ips.json')),
-      _ => throw ArgumentError('Unknown storage key: $storageKey'),
-    };
-  }
-
-  Future<List<String>> readPlayedPlayers(String serverPath) async {
-    final Set<String> players = <String>{};
-    final Set<String> cachedUuids = <String>{};
-    final String userCachePath = await _resolvePathCaseInsensitively(
-      serverPath,
-      <String>['usercache.json'],
-    );
-    final File userCacheFile = File(userCachePath);
-    try {
-      if (await userCacheFile.exists()) {
-        final String content = await userCacheFile.readAsString();
-        if (content.trim().isNotEmpty) {
-          final Object? decoded = jsonDecode(content);
-          if (decoded is List<dynamic>) {
-            for (final Object? item in decoded) {
-              if (item is Map<String, dynamic>) {
-                final String? name = item['name'] as String?;
-                final String? uuid = item['uuid'] as String?;
-                if (name != null && name.trim().isNotEmpty) {
-                  players.add(name.trim());
-                }
-                if (uuid != null && uuid.trim().isNotEmpty) {
-                  cachedUuids.add(uuid.replaceAll('-', '').toLowerCase());
-                }
-              }
-            }
-          }
-        }
-      }
-    } catch (_) {
-      // Fall through to playerdata discovery.
-    }
-
-    final String levelName = await _resolveLevelName(serverPath);
-    final String playerdataPath = await _resolvePathCaseInsensitively(
-      serverPath,
-      <String>[levelName, 'playerdata'],
-    );
-    final Directory playerdataDir = Directory(playerdataPath);
-    if (await playerdataDir.exists()) {
-      try {
-        await for (final FileSystemEntity entity in playerdataDir.list()) {
-          if (entity is File && entity.path.toLowerCase().endsWith('.dat')) {
-            final String uuid = path.basenameWithoutExtension(entity.path);
-            final String normalizedUuid = uuid.replaceAll('-', '').toLowerCase();
-            if (uuid.trim().isNotEmpty && !cachedUuids.contains(normalizedUuid)) {
-              players.add(uuid.trim());
-            }
-          }
-        }
-      } catch (e) {
-        debugPrint('Failed to list playerdata folder: $e');
-      }
-    }
-
-    return players.toList()
-      ..sort((String a, String b) => a.toLowerCase().compareTo(b.toLowerCase()));
-  }
-
-  Future<List<PlayerRecord>> readPlayerRecords(String serverPath) async {
-    final Map<String, PlayerRecord> records = <String, PlayerRecord>{};
-
-    void addRecord(PlayerRecord record) {
-      if (!record.hasName && !record.hasUuid) {
-        return;
-      }
-      final String key = record.normalizedKey;
-      final PlayerRecord? existing = records[key];
-      records[key] = existing == null ? record : existing.merge(record);
-    }
-
-    final String userCachePath = await _resolvePathCaseInsensitively(
-      serverPath,
-      <String>['usercache.json'],
-    );
-    final File userCacheFile = File(userCachePath);
-    if (await userCacheFile.exists()) {
-      try {
-        final String content = await userCacheFile.readAsString();
-        if (content.trim().isNotEmpty) {
-          final Object? decoded = jsonDecode(content);
-          if (decoded is List<dynamic>) {
-            for (final Object? item in decoded) {
-              if (item is Map<String, dynamic>) {
-                addRecord(PlayerRecord(
-                  name: item['name'] as String?,
-                  uuid: item['uuid'] as String?,
-                  source: 'usercache',
-                ));
-              }
-            }
-          }
-        }
-      } catch (e) {
-        debugPrint('Failed to parse usercache.json: $e');
-      }
-    }
-
-    for (final String fileName in <String>[
-      'whitelist.json',
-      'ops.json',
-      'banned-players.json',
-    ]) {
-      final String filePath = await _resolvePathCaseInsensitively(
-        serverPath,
-        <String>[fileName],
-      );
-      final File file = File(filePath);
-      if (!await file.exists()) {
-        continue;
-      }
-      try {
-        final String content = await file.readAsString();
-        if (content.trim().isEmpty) {
-          continue;
-        }
-        final Object? decoded = jsonDecode(content);
-        if (decoded is List<dynamic>) {
-          for (final Object? item in decoded) {
-            if (item is Map<String, dynamic>) {
-              addRecord(PlayerRecord(
-                name: item['name'] as String?,
-                uuid: item['uuid'] as String?,
-                source: fileName,
-              ));
-            }
-          }
-        }
-      } catch (e) {
-        debugPrint('Failed to parse $fileName: $e');
-      }
-    }
-
-    final String levelName = await _resolveLevelName(serverPath);
-    for (final String folderName in <String>['playerdata', 'stats']) {
-      final String folderPath = await _resolvePathCaseInsensitively(
-        serverPath,
-        <String>[levelName, folderName],
-      );
-      final Directory folder = Directory(folderPath);
-      if (!await folder.exists()) {
-        continue;
-      }
-      try {
-        await for (final FileSystemEntity entity in folder.list()) {
-          if (entity is File &&
-              (entity.path.toLowerCase().endsWith('.dat') ||
-                  entity.path.toLowerCase().endsWith('.json'))) {
-            final String uuid = path.basenameWithoutExtension(entity.path);
-            addRecord(PlayerRecord(uuid: uuid, source: folderName));
-          }
-        }
-      } catch (e) {
-        debugPrint('Failed to list folder $folderName: $e');
-      }
-    }
-
-    return records.values.toList()
-      ..sort(
-        (PlayerRecord a, PlayerRecord b) =>
-            a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase()),
-      );
-  }
-
-  Future<String> _resolvePathCaseInsensitively(
-    String basePath,
-    List<String> segments,
-  ) async {
-    var currentPath = basePath;
-    for (final String segment in segments) {
-      final Directory dir = Directory(currentPath);
-      if (!await dir.exists()) {
-        currentPath = path.join(currentPath, segment);
-        continue;
-      }
-
-      var found = false;
-      try {
-        await for (final FileSystemEntity entity in dir.list()) {
-          final String name = path.basename(entity.path);
-          if (name.toLowerCase() == segment.toLowerCase()) {
-            currentPath = entity.path;
-            found = true;
-            break;
-          }
-        }
-      } catch (e) {
-        debugPrint('Failed to list directory during case-insensitive resolution: $e');
-      }
-
-      if (!found) {
-        currentPath = path.join(currentPath, segment);
-      }
-    }
-    return currentPath;
-  }
-
-  Future<String> _resolveLevelName(String serverPath) async {
-    final String propertiesPath = await _resolvePathCaseInsensitively(
-      serverPath,
-      <String>['server.properties'],
-    );
-    final File propertiesFile = File(propertiesPath);
-    if (await propertiesFile.exists()) {
-      try {
-        final List<String> lines = await propertiesFile.readAsLines();
-        for (final String line in lines) {
-          final String trimmed = line.trim();
-          if (trimmed.startsWith('level-name=')) {
-            final String value = trimmed.split('=').sublist(1).join('=').trim();
-            if (value.isNotEmpty) {
-              return value;
-            }
-          }
-        }
-      } catch (e) {
-        debugPrint('Failed to read level-name from server.properties: $e');
-      }
-    }
-    return 'world';
-  }
-
 }
 
-class _FileCopyTask {
-  const _FileCopyTask({required this.source, required this.destinationPath});
-
-  final File source;
-  final String destinationPath;
-}

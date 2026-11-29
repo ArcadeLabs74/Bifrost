@@ -1,9 +1,15 @@
+import 'package:bifrost/Components/readable_width.dart';
+import 'package:bifrost/Components/action_result_snack_bar.dart';
+import 'package:bifrost/Models/action_result.dart';
+import 'package:bifrost/Utils/error_text.dart';
 import 'package:bifrost/Components/server_navigation_drawer.dart';
 import 'package:bifrost/Models/bifrost_server.dart';
 import 'package:bifrost/Services/server_manager_service.dart';
 import 'package:bifrost/Utils/server_properties_helper.dart';
 import 'package:bifrost/Utils/settings_repository.dart';
 import 'package:flutter/material.dart';
+
+part 'server_settings_page/fields.dart';
 
 class ServerSettingsPage extends StatefulWidget {
   const ServerSettingsPage({
@@ -56,8 +62,9 @@ class _ServerSettingsPageState extends State<ServerSettingsPage>
     }
   }
 
+  /// Back to this server's dashboard, which is always underneath sections.
   void _goHome() {
-    Navigator.of(context).popUntil((Route<dynamic> route) => route.isFirst);
+    Navigator.of(context).maybePop();
   }
 
   Future<void> _loadSettings() async {
@@ -117,7 +124,7 @@ class _ServerSettingsPageState extends State<ServerSettingsPage>
       }
       setState(() {
         _isLoading = false;
-        _errorMessage = error.toString();
+        _errorMessage = describeError(error);
       });
     }
   }
@@ -134,7 +141,7 @@ class _ServerSettingsPageState extends State<ServerSettingsPage>
       _errorMessage = null;
     });
 
-    final String? message = await widget.serverManager.updateServerProperty(
+    final ActionResult result = await widget.serverManager.updateServerProperty(
       server: server,
       key: key,
       value: value,
@@ -146,13 +153,10 @@ class _ServerSettingsPageState extends State<ServerSettingsPage>
 
     setState(() {
       _isSaving = false;
-      _errorMessage = message;
+      // Only failures belong in the error slot; success goes to a snackbar.
+      _errorMessage = result.isFailure ? result.message : null;
     });
-    if (message != null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(message)));
-    }
+    showActionResult(context, result);
   }
 
   Future<void> _saveTextProperty({
@@ -192,7 +196,7 @@ class _ServerSettingsPageState extends State<ServerSettingsPage>
     if (server == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Server Settings')),
-        body: const Center(child: Text('Server no longer exists.')),
+        body: ReadableWidth(child: const Center(child: Text('Server no longer exists.'))),
       );
     }
 
@@ -209,7 +213,7 @@ class _ServerSettingsPageState extends State<ServerSettingsPage>
         leading: IconButton(
           onPressed: _goHome,
           icon: const Icon(Icons.arrow_back_rounded),
-          tooltip: 'Back to servers',
+          tooltip: 'Back to server dashboard',
         ),
         title: Text('${server.name} Settings'),
         actions: <Widget>[
@@ -240,7 +244,7 @@ class _ServerSettingsPageState extends State<ServerSettingsPage>
           ),
         ],
       ),
-      body: _isLoading
+      body: ReadableWidth(child: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : FadeTransition(
               opacity: _entranceController,
@@ -289,8 +293,10 @@ class _ServerSettingsPageState extends State<ServerSettingsPage>
                             _SettingsSwitch(
                               title: 'Online Mode',
                               subtitle: _onlineMode
-                                  ? 'Mojang/Microsoft verification enabled.'
-                                  : 'Local/offline usernames can join.',
+                                  ? 'Only players with a real Minecraft account can join. Recommended.'
+                                  : 'Anyone can join with any name, including unverified clients. '
+                                      'Players get different IDs than in online mode, so ops, '
+                                      'whitelists and inventories may not carry over.',
                               value: _onlineMode,
                               onChanged: _isSaving
                                   ? null
@@ -511,103 +517,7 @@ class _ServerSettingsPageState extends State<ServerSettingsPage>
                   ],
                 ),
               ),
-            ),
-    );
-  }
-}
-
-class _SettingsSwitch extends StatelessWidget {
-  const _SettingsSwitch({
-    required this.title,
-    required this.subtitle,
-    required this.value,
-    required this.onChanged,
-  });
-
-  final String title;
-  final String subtitle;
-  final bool value;
-  final ValueChanged<bool>? onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return SwitchListTile(
-      contentPadding: EdgeInsets.zero,
-      title: Text(title),
-      subtitle: Text(subtitle),
-      value: value,
-      onChanged: onChanged,
-    );
-  }
-}
-
-class _SettingsDropdown extends StatelessWidget {
-  const _SettingsDropdown({
-    required this.label,
-    required this.value,
-    required this.values,
-    required this.onChanged,
-  });
-
-  final String label;
-  final String value;
-  final List<String> values;
-  final ValueChanged<String?>? onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: DropdownButtonFormField<String>(
-        initialValue: value,
-        items: <DropdownMenuItem<String>>[
-          for (final String item in values)
-            DropdownMenuItem<String>(value: item, child: Text(item)),
-        ],
-        onChanged: onChanged,
-        decoration: InputDecoration(
-          labelText: label,
-        ),
-      ),
-    );
-  }
-}
-
-class _SettingsTextField extends StatelessWidget {
-  const _SettingsTextField({
-    required this.label,
-    required this.helper,
-    required this.controller,
-    required this.keyboardType,
-    required this.onSave,
-  });
-
-  final String label;
-  final String helper;
-  final TextEditingController controller;
-  final TextInputType keyboardType;
-  final VoidCallback? onSave;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: TextField(
-        controller: controller,
-        keyboardType: keyboardType,
-        decoration: InputDecoration(
-          labelText: label,
-          helperText: helper,
-          suffixIcon: IconButton(
-            onPressed: onSave,
-            icon: const Icon(Icons.save_rounded),
-            tooltip: 'Save $label',
-          ),
-        ),
-        onSubmitted: (_) {
-          onSave?.call();
-        },
-      ),
+            )),
     );
   }
 }

@@ -14,6 +14,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import android.widget.RemoteViews
@@ -71,6 +72,11 @@ class MainActivity : FlutterActivity() {
             "bifrost/local_runtime",
         )
         channel.setMethodCallHandler(::handleLocalRuntimeMethodCall)
+
+        EventChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            RuntimeEventStreamer.CHANNEL,
+        ).setStreamHandler(RuntimeEventStreamer(localRuntimeManager))
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {

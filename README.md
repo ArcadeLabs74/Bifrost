@@ -233,6 +233,14 @@ flutter build apk --release
 
 ---
 
+### 3. Tests &amp; Developer Docs
+```bash
+flutter test
+```
+How the app is built (architecture, the native JVM launcher, build variants, conventions, testing) is documented in [`docs/`](docs/README.md).
+
+---
+
 ## Acknowledgments &amp; References
 
 Bifrost is inspired by and references open-source initiatives across the Android Minecraft ecosystem:

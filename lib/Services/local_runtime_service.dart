@@ -81,6 +81,25 @@ class LocalRuntimeService {
     }
   }
 
+  static const EventChannel _events = EventChannel(
+    'bifrost/local_runtime/events',
+  );
+
+  /// Console output and status pushed by the native side while listened to.
+  ///
+  /// [lastTotalRead] is the console offset already read, so the first event
+  /// only carries newer output. Errors (including `MissingPluginException`
+  /// on platforms without the native runtime) arrive as stream errors.
+  Stream<LocalRuntimeEvent> serverEvents({required int lastTotalRead}) {
+    return _events
+        .receiveBroadcastStream(<String, Object?>{'lastTotalRead': lastTotalRead})
+        .map((Object? event) => event is Map<Object?, Object?>
+            ? LocalRuntimeEvent.fromMap(event)
+            : null)
+        .where((LocalRuntimeEvent? event) => event != null)
+        .cast<LocalRuntimeEvent>();
+  }
+
   Future<LocalConsoleOutput> getServerConsoleOutput(int lastTotalRead) async {
     try {
       final Map<Object?, Object?>? result = await _channel

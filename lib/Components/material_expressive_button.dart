@@ -361,6 +361,20 @@ class _MaterialExpressiveButtonState extends State<MaterialExpressiveButton>
       ),
     );
 
+    // Material's 48 × 48 dp minimum touch target, without changing the
+    // button's visible size: the button is centred in a 48 dp box and taps
+    // in the margin also press it. Taps on the button itself still go to its
+    // InkWell (the innermost recogniser wins the gesture arena).
+    result = GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      onTap: isEnabled ? widget.onPressed : null,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+        child: Center(widthFactor: 1, heightFactor: 1, child: result),
+      ),
+    );
+
     if (widget.tooltip != null) {
       result = Tooltip(
         message: widget.tooltip!,

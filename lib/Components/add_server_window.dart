@@ -67,7 +67,9 @@ class _AddServerWindowState extends State<AddServerWindow> {
     if (!mounted) return;
     setState(() {
       _totalRamMb = safeTotal;
-      _allocatedRamMb = _snapToStep(math.min(2048, _totalRamMb));
+      _allocatedRamMb = _snapToStep(
+        math.min(2048, DeviceService.maxServerRamMb(_totalRamMb, stepMb: _stepMb)),
+      );
       _loadingRam = false;
       _isRamFallbackUsed = DeviceService.isRamFallbackUsed;
     });
@@ -118,14 +120,6 @@ class _AddServerWindowState extends State<AddServerWindow> {
             : null;
       });
     } on OfficialServerDownloadException catch (error) {
-      if (!mounted) {
-        return;
-      }
-
-      setState(() {
-        _versionStatusText = error.message;
-      });
-    } on PaperJarDownloadException catch (error) {
       if (!mounted) {
         return;
       }
@@ -202,8 +196,9 @@ class _AddServerWindowState extends State<AddServerWindow> {
   @override
   Widget build(BuildContext context) {
     final double sliderMin = _stepMb;
+    // Leave room for Android and the JVM's own overhead.
     final double sliderMax =
-        ((_totalRamMb / _stepMb).ceil() * _stepMb).clamp(_stepMb, double.infinity);
+        DeviceService.maxServerRamMb(_totalRamMb, stepMb: _stepMb);
     final int divisions =
         ((sliderMax - sliderMin) / _stepMb).round().clamp(1, 256);
 
@@ -425,7 +420,9 @@ class _AddServerWindowState extends State<AddServerWindow> {
                       Align(
                         alignment: Alignment.centerLeft,
                         child: Text(
-                          '${_formatMbAsGb(sliderMin)} \u2013 ${_formatMbAsGb(sliderMax)}',
+                          '${_formatMbAsGb(sliderMin)} \u2013 ${_formatMbAsGb(sliderMax)}. '
+                          'The rest of your phone\'s RAM is left for Android, '
+                          'so the server isn\'t closed for using too much memory.',
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ),
@@ -531,9 +528,8 @@ class AddServerFlightShuttleMock extends StatelessWidget {
                 final bool isRamFallbackUsed = AddServerWindow.cachedIsRamFallbackUsed ??
                     (kIsWeb || defaultTargetPlatform != TargetPlatform.android);
                 final double sliderMin = 512.0;
-                final double sliderMax =
-                    ((totalRamMb / 512.0).ceil() * 512.0).clamp(512.0, double.infinity);
-                final double allocatedRamMb = math.min(2048.0, totalRamMb);
+                final double sliderMax = DeviceService.maxServerRamMb(totalRamMb);
+                final double allocatedRamMb = math.min(2048.0, sliderMax);
 
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

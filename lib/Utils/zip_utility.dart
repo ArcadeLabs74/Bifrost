@@ -1,8 +1,21 @@
 import 'dart:io';
+
 import 'package:archive/archive_io.dart';
 import 'package:flutter/foundation.dart';
 
+/// Zips and unzips world folders on a background isolate.
+///
+/// * Zips are **flat**: entries are relative to the folder being zipped
+///   (`level.dat`, `region/r.0.0.mca`), not wrapped in a top-level
+///   `world/` folder. Older Bifrost versions wrapped them; readers should use
+///   `ServerStorageService.replaceWorld`, which accepts both layouts.
+/// * Unzipping streams from disk instead of loading the whole archive into
+///   memory, and skips any entry that would land outside the destination
+///   folder (for example `../../evil`). This blocks "zip slip" attacks from
+///   world files shared through Google Drive.
 class ZipUtility {
+  const ZipUtility._();
+
   static Future<void> zipDirectory(Directory sourceDir, File zipFile) async {
     await compute(
       _zipDirectoryIsolate,
@@ -10,40 +23,39 @@ class ZipUtility {
     );
   }
 
+  /// Extracts [zipFile] into [destinationDir]. The archive path must end in
+  /// `.zip`.
   static Future<void> unzipFile(File zipFile, Directory destinationDir) async {
     await compute(
       _unzipFileIsolate,
-      _UnzipParams(zipFilePath: zipFile.path, destinationDirPath: destinationDir.path),
+      _UnzipParams(
+        zipFilePath: zipFile.path,
+        destinationDirPath: destinationDir.path,
+      ),
     );
   }
 
-  static void _zipDirectoryIsolate(_ZipParams params) {
+  static Future<void> _zipDirectoryIsolate(_ZipParams params) async {
     final ZipFileEncoder encoder = ZipFileEncoder();
     encoder.create(params.zipFilePath);
-    encoder.addDirectory(Directory(params.sourceDirPath));
-    encoder.close();
+    try {
+      await encoder.addDirectory(
+        Directory(params.sourceDirPath),
+        includeDirName: false,
+      );
+    } finally {
+      await encoder.close();
+    }
   }
 
-  static void _unzipFileIsolate(_UnzipParams params) {
+  static Future<void> _unzipFileIsolate(_UnzipParams params) async {
     final Directory destinationDir = Directory(params.destinationDirPath);
     if (!destinationDir.existsSync()) {
       destinationDir.createSync(recursive: true);
     }
-
-    final List<int> bytes = File(params.zipFilePath).readAsBytesSync();
-    final Archive archive = ZipDecoder().decodeBytes(bytes);
-
-    for (final ArchiveFile file in archive) {
-      final String filename = file.name;
-      if (file.isFile) {
-        final List<int> data = file.content as List<int>;
-        final File outFile = File('${destinationDir.path}/$filename');
-        outFile.parent.createSync(recursive: true);
-        outFile.writeAsBytesSync(data);
-      } else {
-        Directory('${destinationDir.path}/$filename').createSync(recursive: true);
-      }
-    }
+    // Streams entries from disk and skips any whose path escapes the
+    // destination folder or whose symlink points outside it.
+    await extractFileToDisk(params.zipFilePath, params.destinationDirPath);
   }
 }
 
@@ -55,7 +67,10 @@ class _ZipParams {
 }
 
 class _UnzipParams {
-  const _UnzipParams({required this.zipFilePath, required this.destinationDirPath});
+  const _UnzipParams({
+    required this.zipFilePath,
+    required this.destinationDirPath,
+  });
 
   final String zipFilePath;
   final String destinationDirPath;

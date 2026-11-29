@@ -87,10 +87,12 @@ class _ServerCardState extends State<ServerCard> {
         ),
       );
     } on FileManagerServiceException catch (error) {
+      if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(error.message)),
       );
     } catch (_) {
+      if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content:
@@ -285,7 +287,9 @@ class _ServerCardState extends State<ServerCard> {
                         SizedBox(
                           width: (wDelete / totalWeight) * availableWidth,
                           child: MaterialExpressiveButton(
-                            onPressed: widget.isBusy ? null : widget.onDelete,
+                            // Never delete the files of a server that is
+                            // running or starting/stopping.
+                            onPressed: widget.isBusy || widget.isOnline ? null : widget.onDelete,
                             tooltip: 'Delete',
                             icon: const Icon(Icons.delete_outline_rounded),
                             backgroundColor: colors.surfaceContainerHighest,
@@ -388,7 +392,10 @@ class _StatusBadgeState extends State<_StatusBadge>
     final ThemeData theme = Theme.of(context);
     final ColorScheme colors = theme.colorScheme;
 
-    return AnimatedContainer(
+    return Semantics(
+      label: 'Status: ${widget.label}',
+      excludeSemantics: true,
+      child: AnimatedContainer(
       duration: AppSettings.disableAnimations ? Duration.zero : const Duration(milliseconds: 300),
       curve: Curves.easeInOut,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -426,6 +433,7 @@ class _StatusBadgeState extends State<_StatusBadge>
           ),
         ],
       ),
+    ),
     );
   }
 }

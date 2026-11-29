@@ -1,3 +1,4 @@
+import 'package:bifrost/Utils/error_text.dart';
 import 'package:bifrost/Services/battery_optimization_service.dart';
 import 'package:bifrost/Services/device_service.dart';
 import 'package:bifrost/Services/server_storage_service.dart';
@@ -88,7 +89,7 @@ class _OnboardingBottomSheetState extends State<OnboardingBottomSheet>
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: ${e.toString()}')),
+          SnackBar(content: Text(describeError(e))),
         );
       }
     }
@@ -100,7 +101,7 @@ class _OnboardingBottomSheetState extends State<OnboardingBottomSheet>
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: ${e.toString()}')),
+          SnackBar(content: Text(describeError(e))),
         );
       }
     }
@@ -255,7 +256,7 @@ class _OnboardingBottomSheetState extends State<OnboardingBottomSheet>
                           } catch (e) {
                             if (!context.mounted) return;
                             ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('Error: ${e.toString()}')),
+                              SnackBar(content: Text(describeError(e))),
                             );
                           }
                         },

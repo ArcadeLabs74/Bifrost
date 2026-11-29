@@ -106,3 +106,32 @@ class LocalConsoleOutput {
     );
   }
 }
+
+/// Something the native runtime pushed over the
+/// `bifrost/local_runtime/events` channel. See `RuntimeEventStreamer.kt`.
+sealed class LocalRuntimeEvent {
+  const LocalRuntimeEvent();
+
+  /// Parses one event map, or returns null for an unknown event type.
+  static LocalRuntimeEvent? fromMap(Map<Object?, Object?> map) {
+    return switch (map['type']) {
+      'console' => LocalConsoleEvent(LocalConsoleOutput.fromMap(map)),
+      'status' => LocalStatusEvent(LocalServerStatus.fromMap(map)),
+      _ => null,
+    };
+  }
+}
+
+/// New console output since the last event.
+class LocalConsoleEvent extends LocalRuntimeEvent {
+  const LocalConsoleEvent(this.console);
+
+  final LocalConsoleOutput console;
+}
+
+/// The server's state, message or memory changed (or a periodic refresh).
+class LocalStatusEvent extends LocalRuntimeEvent {
+  const LocalStatusEvent(this.status);
+
+  final LocalServerStatus status;
+}

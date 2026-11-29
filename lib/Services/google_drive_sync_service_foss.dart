@@ -54,6 +54,7 @@ class GoogleDriveSyncService {
   Future<void> shareWorldFile({
     required String fileId,
     required String friendEmail,
+    bool canEdit = true,
   }) async {
     throw Exception('Cloud Sync is not available in this FOSS build.');
   }

@@ -62,6 +62,21 @@ class DeviceService {
     }
   }
 
+  /// Largest heap (`-Xmx`) Bifrost lets a server use on a phone with
+  /// [totalRamMb] of RAM: the smaller of 75% of RAM and RAM minus 1.5 GB,
+  /// rounded down to [stepMb], and never below one step.
+  ///
+  /// Android, the app and the JVM's own overhead need the rest. Giving the
+  /// heap all of the phone's RAM gets the server killed by Android's
+  /// low-memory killer under load.
+  static double maxServerRamMb(double totalRamMb, {double stepMb = 512}) {
+    final double byShare = totalRamMb * 0.75;
+    final double byReserve = totalRamMb - 1536;
+    final double limit = math.min(byShare, byReserve);
+    final double snapped = (limit / stepMb).floorToDouble() * stepMb;
+    return math.max(stepMb, snapped);
+  }
+
   static bool get isRamFallbackUsed => _cachedIsRamFallbackUsed ?? false;
 
   static double? get cachedTotalRamMb => _cachedTotalRamMb;

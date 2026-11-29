@@ -1,16 +1,21 @@
+import 'package:bifrost/Components/readable_width.dart';
+import 'package:bifrost/Models/server_phase.dart';
+import 'package:bifrost/Components/action_result_snack_bar.dart';
+import 'package:bifrost/Models/action_result.dart';
 import 'dart:math' as math;
 
 import 'package:bifrost/Components/add_server_window.dart';
 import 'package:bifrost/Components/bifrost_container_transform.dart';
 import 'package:bifrost/Components/eulawindow.dart';
 import 'package:bifrost/Components/server_card.dart';
-import 'package:bifrost/Models/add_server_result.dart';
 import 'package:bifrost/Models/bifrost_server.dart';
 import 'package:bifrost/Pages/server_page.dart';
 import 'package:bifrost/Components/onboarding_bottom_sheet.dart';
 import 'package:bifrost/Pages/bifrost_setting_page.dart';
 import 'package:bifrost/Services/device_service.dart';
 import 'package:bifrost/Services/server_manager_service.dart';
+import 'package:bifrost/Services/server_storage_service.dart';
+import 'package:bifrost/Utils/error_text.dart';
 import 'package:bifrost/Utils/settings_repository.dart';
 import 'package:flutter/material.dart';
 
@@ -47,6 +52,17 @@ class _HomePageState extends State<HomePage>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       OnboardingBottomSheet.showIfNeeded(context);
     });
+  }
+
+  Future<void> _grantStorageAccess() async {
+    try {
+      await const ServerStorageService().requestAllFilesAccess();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(describeError(error))),
+      );
+    }
   }
 
   void _openSettingsPage() {
@@ -124,14 +140,11 @@ class _HomePageState extends State<HomePage>
       return;
     }
 
-    final String? message = await _serverManager.deleteServer(server);
-    if (!mounted || message == null) {
+    final ActionResult result = await _serverManager.deleteServer(server);
+    if (!mounted) {
       return;
     }
-
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    showActionResult(context, result);
   }
 
   Future<void> _startServer(BifrostServer server) async {
@@ -146,14 +159,12 @@ class _HomePageState extends State<HomePage>
         return;
       }
 
-      final String? error = await _serverManager.acceptEula(server);
+      final ActionResult eula = await _serverManager.acceptEula(server);
       if (!mounted) {
         return;
       }
-      if (error != null) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(error)));
+      if (eula is ActionFailure) {
+        showActionResult(context, eula);
         return;
       }
     }
@@ -186,8 +197,12 @@ class _HomePageState extends State<HomePage>
     final ColorScheme colors = theme.colorScheme;
 
     return Scaffold(
-      body: SafeArea(
-        child: CustomScrollView(
+      body: ReadableWidth(child: SafeArea(
+        child: RefreshIndicator(
+          onRefresh: _serverManager.loadStoredServers,
+          child: CustomScrollView(
+          // Lets pull-to-refresh work even when the list is short or empty.
+          physics: const AlwaysScrollableScrollPhysics(),
           slivers: <Widget>[
             // ── Hero AppBar ─────────────────────────────────
             SliverAppBar(
@@ -223,6 +238,18 @@ class _HomePageState extends State<HomePage>
                   );
                 }
   
+                final String? loadError = _serverManager.loadErrorMessage;
+                if (loadError != null && !_serverManager.isCreatingServer) {
+                  return SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: _LoadErrorState(
+                      message: loadError,
+                      onRetry: _serverManager.loadStoredServers,
+                      onGrantAccess: _grantStorageAccess,
+                    ),
+                  );
+                }
+
                 if (_serverManager.servers.isEmpty && !_serverManager.isCreatingServer) {
                   return SliverFillRemaining(
                     child: _EmptyState(colors: colors, theme: theme),
@@ -240,7 +267,12 @@ class _HomePageState extends State<HomePage>
                           padding: const EdgeInsets.only(bottom: 12),
                           child: ServerDownloadCard(
                             serverName: _serverManager.activeDownloadServerName ?? 'Preparing server files...',
-                            fileName: _serverManager.activeDownloadFileName,
+                            // The current step, or the jar name while downloading.
+                            fileName: _serverManager.creationStage ==
+                                        ServerCreationStage.downloading &&
+                                    _serverManager.activeDownloadFileName != null
+                                ? _serverManager.activeDownloadFileName
+                                : _serverManager.creationStage.label,
                             progress: _serverManager.downloadProgress,
                             progressLabel: _serverManager.totalDownloadBytes == null
                                 ? _formatBytes(_serverManager.downloadedBytes)
@@ -312,8 +344,9 @@ class _HomePageState extends State<HomePage>
               },
             ),
           ],
+          ),
         ),
-      ),
+      )),
       floatingActionButton: ListenableBuilder(
         listenable: _serverManager,
         builder: (BuildContext context, Widget? child) {
@@ -329,15 +362,11 @@ class _HomePageState extends State<HomePage>
                 return;
               }
 
-              final String? message = await _serverManager.createServer(newServer);
+              final ActionResult result = await _serverManager.createServer(newServer);
               if (!context.mounted) {
                 return;
               }
-              if (message == null) {
-                return;
-              }
-
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+              showActionResult(context, result);
             },
             closedBuilder: (BuildContext context, VoidCallback openContainer) {
               return FloatingActionButton.extended(
@@ -412,6 +441,92 @@ class _EmptyState extends StatelessWidget {
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: colors.onSurfaceVariant,
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Shown when the server list can't be read, instead of "No servers yet",
+/// which would wrongly suggest the servers are gone.
+class _LoadErrorState extends StatelessWidget {
+  const _LoadErrorState({
+    required this.message,
+    required this.onRetry,
+    required this.onGrantAccess,
+  });
+
+  final String message;
+  final Future<void> Function() onRetry;
+  final Future<void> Function() onGrantAccess;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Container(
+              width: 80,
+              height: 80,
+              decoration: BoxDecoration(
+                color: colors.errorContainer,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.folder_off_rounded,
+                size: 40,
+                color: colors.onErrorContainer,
+                semanticLabel: 'Error',
+              ),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              'Couldn\'t load your servers',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Your server files have not been deleted.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 20),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 12,
+              runSpacing: 8,
+              children: <Widget>[
+                FilledButton.icon(
+                  onPressed: onRetry,
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text('Retry'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: onGrantAccess,
+                  icon: const Icon(Icons.folder_open_rounded),
+                  label: const Text('Grant storage access'),
+                ),
+              ],
             ),
           ],
         ),

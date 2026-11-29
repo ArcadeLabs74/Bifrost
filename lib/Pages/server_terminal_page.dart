@@ -1,9 +1,12 @@
-import 'dart:async';
-
+import 'package:bifrost/Components/readable_width.dart';
+import 'package:bifrost/Components/action_result_snack_bar.dart';
+import 'package:bifrost/Models/action_result.dart';
 import 'package:bifrost/Components/server_navigation_drawer.dart';
 import 'package:bifrost/Models/bifrost_server.dart';
+import 'package:bifrost/Services/Server/console_parser.dart';
 import 'package:bifrost/Services/server_manager_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 class TerminalPage extends StatefulWidget {
   const TerminalPage({
@@ -19,21 +22,50 @@ class TerminalPage extends StatefulWidget {
   State<TerminalPage> createState() => _TerminalPageState();
 }
 
+/// A one-tap command. [runsImmediately] false means the text is put in the
+/// input so the user can finish it (for example a player name).
+class _QuickCommand {
+  const _QuickCommand(this.label, this.command, {this.runsImmediately = true});
+
+  final String label;
+  final String command;
+  final bool runsImmediately;
+}
+
+const List<_QuickCommand> _quickCommands = <_QuickCommand>[
+  _QuickCommand('list', 'list'),
+  _QuickCommand('save-all', 'save-all'),
+  _QuickCommand('day', 'time set day'),
+  _QuickCommand('clear weather', 'weather clear'),
+  _QuickCommand('say …', 'say ', runsImmediately: false),
+  _QuickCommand('op …', 'op ', runsImmediately: false),
+  _QuickCommand('whitelist add …', 'whitelist add ', runsImmediately: false),
+  _QuickCommand('kick …', 'kick ', runsImmediately: false),
+];
+
+// Console palette (GitHub dark), readable on the fixed dark console background.
+const Color _consoleBackground = Color(0xFF0D1117);
+const Color _consoleText = Color(0xFFE6EDF3);
+const Color _consoleDim = Color(0xFF8B949E);
+const Color _consoleWarn = Color(0xFFE3B341);
+const Color _consoleError = Color(0xFFFF7B72);
+
 class _TerminalPageState extends State<TerminalPage> {
   final TextEditingController _commandController = TextEditingController();
-  Timer? _refreshTimer;
+  final TextEditingController _filterController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+  final FocusNode _commandFocus = FocusNode();
+  bool _showFilter = false;
+  bool _showJumpToLatest = false;
 
   @override
   void initState() {
     super.initState();
     widget.serverManager.addListener(_refresh);
+    _scrollController.addListener(_onScroll);
+    // Fetches status and console once, and resumes ServerManagerService's
+    // monitor if the server is active. The monitor then streams new output.
     widget.serverManager.refreshServerStatusFor(widget.serverPath);
-    _refreshTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      final BifrostServer? server = widget.serverManager.serverByPath(widget.serverPath);
-      if (server != null && (server.isOnline || server.isBusy)) {
-        widget.serverManager.fetchConsoleDeltasFor(widget.serverPath);
-      }
-    });
   }
 
   void _refresh() {
@@ -42,36 +74,128 @@ class _TerminalPageState extends State<TerminalPage> {
     }
   }
 
+  /// The console list is reversed (offset 0 = newest line), so any offset
+  /// means the user has scrolled up to read older output.
+  void _onScroll() {
+    final bool show =
+        _scrollController.hasClients && _scrollController.offset > 80;
+    if (show != _showJumpToLatest) {
+      setState(() => _showJumpToLatest = show);
+    }
+  }
+
+  void _jumpToLatest() {
+    if (!_scrollController.hasClients) {
+      return;
+    }
+    final bool reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (reduceMotion) {
+      _scrollController.jumpTo(0);
+    } else {
+      _scrollController.animateTo(
+        0,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOut,
+      );
+    }
+  }
+
+  /// Back to this server's dashboard, which is always underneath sections.
   void _goHome() {
-    Navigator.of(context).popUntil((Route<dynamic> route) => route.isFirst);
+    Navigator.of(context).maybePop();
   }
 
   @override
   void dispose() {
-    _refreshTimer?.cancel();
     _commandController.dispose();
+    _filterController.dispose();
+    _scrollController.dispose();
+    _commandFocus.dispose();
     widget.serverManager.removeListener(_refresh);
     super.dispose();
   }
 
-  Future<void> _sendCommand(BifrostServer server) async {
-    final String command = _commandController.text.trim();
+  Future<void> _sendCommand(BifrostServer server, [String? override]) async {
+    final String command = (override ?? _commandController.text).trim();
     if (command.isEmpty) {
       return;
     }
 
-    final String? message = await widget.serverManager.sendServerCommand(
+    final ActionResult result = await widget.serverManager.sendServerCommand(
       server: server,
       command: command,
     );
     if (!mounted) {
       return;
     }
-    if (message != null) {
+    // Keep what was typed if sending failed, so it can be retried.
+    if (result.isSuccess && override == null) {
       _commandController.clear();
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(message)));
+    }
+    showActionResult(context, result);
+  }
+
+  void _useQuickCommand(BifrostServer server, _QuickCommand quick) {
+    if (quick.runsImmediately) {
+      _sendCommand(server, quick.command);
+      return;
+    }
+    _fillCommand(quick.command);
+  }
+
+  void _fillCommand(String text) {
+    _commandController.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+    _commandFocus.requestFocus();
+  }
+
+  Future<void> _copyLog(List<String> lines) async {
+    await Clipboard.setData(ClipboardData(text: lines.join('\n')));
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text('Copied ${lines.length} lines to the clipboard.')),
+      );
+  }
+
+  Future<void> _showHistory(BifrostServer server) async {
+    final List<String> history =
+        widget.serverManager.commandHistoryFor(server.path);
+    final String? picked = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (BuildContext context) {
+        if (history.isEmpty) {
+          return const Padding(
+            padding: EdgeInsets.fromLTRB(24, 8, 24, 32),
+            child: Text('Commands you send appear here.'),
+          );
+        }
+        return SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            children: <Widget>[
+              for (final String command in history)
+                ListTile(
+                  leading: const Icon(Icons.history_rounded),
+                  title: Text(
+                    command,
+                    style: const TextStyle(fontFamily: 'monospace'),
+                  ),
+                  onTap: () => Navigator.of(context).pop(command),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+    if (picked != null && mounted) {
+      _fillCommand(picked);
     }
   }
 
@@ -84,15 +208,21 @@ class _TerminalPageState extends State<TerminalPage> {
     if (server == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Terminal')),
-        body: const Center(child: Text('Server no longer exists.')),
+        body: ReadableWidth(child: const Center(child: Text('Server no longer exists.'))),
       );
     }
 
     final ThemeData theme = Theme.of(context);
     final ColorScheme colors = theme.colorScheme;
-    final String consoleOutput = widget.serverManager.consoleOutputFor(
-      server.path,
+    final List<String> allLines = ConsoleParser.displayLines(
+      widget.serverManager.consoleOutputFor(server.path),
     );
+    final String filter = _filterController.text.trim().toLowerCase();
+    final List<String> lines = filter.isEmpty
+        ? allLines
+        : allLines
+            .where((String line) => line.toLowerCase().contains(filter))
+            .toList();
 
     return Scaffold(
       endDrawer: ServerNavigationDrawer(
@@ -104,13 +234,24 @@ class _TerminalPageState extends State<TerminalPage> {
         leading: IconButton(
           onPressed: _goHome,
           icon: const Icon(Icons.arrow_back_rounded),
-          tooltip: 'Back to servers',
+          tooltip: 'Back to server dashboard',
         ),
         title: Text('${server.name} Terminal'),
         actions: <Widget>[
-          Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: _TerminalBadge(label: server.status, isOnline: server.isOnline),
+          IconButton(
+            onPressed: () => setState(() {
+              _showFilter = !_showFilter;
+              if (!_showFilter) {
+                _filterController.clear();
+              }
+            }),
+            icon: Icon(_showFilter ? Icons.search_off_rounded : Icons.search_rounded),
+            tooltip: _showFilter ? 'Hide filter' : 'Filter log',
+          ),
+          IconButton(
+            onPressed: allLines.isEmpty ? null : () => _copyLog(lines),
+            icon: const Icon(Icons.copy_all_rounded),
+            tooltip: 'Copy log',
           ),
           Builder(
             builder: (BuildContext context) {
@@ -125,7 +266,7 @@ class _TerminalPageState extends State<TerminalPage> {
           ),
         ],
       ),
-      body: Padding(
+      body: ReadableWidth(child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -137,53 +278,121 @@ class _TerminalPageState extends State<TerminalPage> {
                 _TerminalBadge(label: server.consoleLabel),
               ],
             ),
+            if (_showFilter) ...<Widget>[
+              const SizedBox(height: 10),
+              TextField(
+                controller: _filterController,
+                autofocus: true,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  isDense: true,
+                  prefixIcon: const Icon(Icons.filter_list_rounded),
+                  hintText: 'Show only lines containing…',
+                  helperText: filter.isEmpty
+                      ? null
+                      : '${lines.length} of ${allLines.length} lines',
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             Expanded(
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 400),
-                curve: Curves.easeInOut,
-                width: double.infinity,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0D1117),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: server.isOnline
-                        ? colors.primary.withValues(alpha: 0.5)
-                        : colors.outlineVariant,
-                    width: server.isOnline ? 1.5 : 1.0,
+              child: Semantics(
+                container: true,
+                label: 'Server console, ${lines.length} lines',
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 400),
+                  curve: Curves.easeInOut,
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: _consoleBackground,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: server.isOnline
+                          ? colors.primary.withValues(alpha: 0.5)
+                          : colors.outlineVariant,
+                      width: server.isOnline ? 1.5 : 1.0,
+                    ),
+                    boxShadow: server.isOnline
+                        ? <BoxShadow>[
+                            BoxShadow(
+                              color: colors.primary.withValues(alpha: 0.12),
+                              blurRadius: 16,
+                              spreadRadius: 2,
+                            ),
+                          ]
+                        : null,
                   ),
-                  boxShadow: server.isOnline
-                      ? <BoxShadow>[
-                          BoxShadow(
-                            color: colors.primary.withValues(alpha: 0.12),
-                            blurRadius: 16,
-                            spreadRadius: 2,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(20),
+                    child: Stack(
+                      children: <Widget>[
+                        Positioned.fill(
+                          child: SingleChildScrollView(
+                            controller: _scrollController,
+                            reverse: true,
+                            padding: const EdgeInsets.all(14),
+                            child: SelectableText.rich(
+                              _consoleSpan(server, allLines, lines, filter, theme),
+                            ),
                           ),
-                        ]
-                      : null,
-                ),
-                child: SingleChildScrollView(
-                  reverse: true,
-                  child: Text(
-                    _terminalText(server, consoleOutput),
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: const Color(0xFFE6EDF3),
-                      fontFamily: 'monospace',
-                      height: 1.3,
+                        ),
+                        if (_showJumpToLatest)
+                          Positioned(
+                            right: 10,
+                            bottom: 10,
+                            child: FloatingActionButton.small(
+                              heroTag: null,
+                              onPressed: _jumpToLatest,
+                              tooltip: 'Jump to latest',
+                              child: const Icon(Icons.arrow_downward_rounded),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 ),
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 40,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: _quickCommands.length + 1,
+                separatorBuilder: (BuildContext context, int index) =>
+                    const SizedBox(width: 8),
+                itemBuilder: (BuildContext context, int index) {
+                  if (index == 0) {
+                    return ActionChip(
+                      avatar: const Icon(Icons.history_rounded, size: 18),
+                      label: const Text('History'),
+                      onPressed: () => _showHistory(server),
+                    );
+                  }
+                  final _QuickCommand quick = _quickCommands[index - 1];
+                  return ActionChip(
+                    label: Text(quick.label),
+                    tooltip: quick.runsImmediately
+                        ? 'Run /${quick.command}'
+                        : 'Type /${quick.command.trim()} …',
+                    onPressed: server.isOnline
+                        ? () => _useQuickCommand(server, quick)
+                        : null,
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 8),
             AnimatedOpacity(
               duration: const Duration(milliseconds: 300),
               opacity: server.isOnline ? 1.0 : 0.5,
               child: TextField(
                 controller: _commandController,
+                focusNode: _commandFocus,
                 enabled: server.isOnline,
                 textInputAction: TextInputAction.send,
+                autocorrect: false,
+                enableSuggestions: false,
                 onSubmitted: server.isOnline
                     ? (_) {
                         _sendCommand(server);
@@ -206,30 +415,64 @@ class _TerminalPageState extends State<TerminalPage> {
             ),
           ],
         ),
-      ),
+      )),
     );
   }
 
-  String _terminalText(BifrostServer server, String consoleOutput) {
-    final String message = server.runtimeMessage?.trim().isNotEmpty == true
-        ? server.runtimeMessage!.trim()
-        : 'No console output captured yet.';
+  /// Console text as one span per line, coloured by severity.
+  TextSpan _consoleSpan(
+    BifrostServer server,
+    List<String> allLines,
+    List<String> lines,
+    String filter,
+    ThemeData theme,
+  ) {
+    final TextStyle base = (theme.textTheme.bodyMedium ?? const TextStyle()).copyWith(
+      color: _consoleText,
+      fontFamily: 'monospace',
+      height: 1.3,
+    );
 
-    if (consoleOutput.trim().isNotEmpty) {
-      return consoleOutput.trimRight();
+    if (allLines.isEmpty) {
+      final String message = server.runtimeMessage?.trim().isNotEmpty == true
+          ? server.runtimeMessage!.trim()
+          : 'No console output captured yet.';
+      return TextSpan(
+        style: base.copyWith(color: _consoleDim),
+        text: <String>[
+          'Bifrost terminal',
+          'Server: ${server.name}',
+          'Type: ${server.type}',
+          'Version: ${server.version}',
+          'Status: ${server.status}',
+          '',
+          message,
+          '',
+          'Waiting for JVM console output.',
+        ].join('\n'),
+      );
+    }
+    if (lines.isEmpty) {
+      return TextSpan(
+        style: base.copyWith(color: _consoleDim),
+        text: 'No lines contain "$filter".',
+      );
     }
 
-    return <String>[
-      'Bifrost terminal',
-      'Server: ${server.name}',
-      'Type: ${server.type}',
-      'Version: ${server.version}',
-      'Status: ${server.status}',
-      '',
-      message,
-      '',
-      'Waiting for JVM console output.',
-    ].join('\n');
+    return TextSpan(
+      style: base,
+      children: <TextSpan>[
+        for (int i = 0; i < lines.length; i++)
+          TextSpan(
+            text: i == lines.length - 1 ? lines[i] : '${lines[i]}\n',
+            style: switch (ConsoleParser.levelOf(lines[i])) {
+              ConsoleLineLevel.error => const TextStyle(color: _consoleError),
+              ConsoleLineLevel.warn => const TextStyle(color: _consoleWarn),
+              ConsoleLineLevel.info => null,
+            },
+          ),
+      ],
+    );
   }
 }
 

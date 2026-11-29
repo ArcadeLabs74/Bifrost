@@ -1,129 +1,163 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:bifrost/Models/action_result.dart';
 import 'package:bifrost/Models/add_server_result.dart';
-import 'package:bifrost/Models/server_jar_artifact.dart';
 import 'package:bifrost/Models/bifrost_server.dart';
-import 'package:bifrost/Models/google_drive_user.dart';
 import 'package:bifrost/Models/player_record.dart';
+import 'package:bifrost/Models/server_activity.dart';
+import 'package:bifrost/Models/server_jar_artifact.dart';
+import 'package:bifrost/Models/server_phase.dart';
+import 'package:bifrost/Services/Server/console_parser.dart';
+import 'package:bifrost/Services/Server/drive_sync_coordinator.dart';
+import 'package:bifrost/Services/Server/java_runtime_resolver.dart';
+import 'package:bifrost/Services/Server/player_uuid_resolver.dart';
+import 'package:bifrost/Services/Server/server_event_notifier.dart';
+import 'package:bifrost/Services/Server/server_creator.dart';
+import 'package:bifrost/Services/Server/server_keys.dart';
+import 'package:bifrost/Services/Server/server_monitor.dart';
+import 'package:bifrost/Services/Server/server_preferences.dart';
+import 'package:bifrost/Services/Server/server_session.dart';
+import 'package:bifrost/Services/Server/server_state_labels.dart';
 import 'package:bifrost/Services/google_drive_sync_service.dart';
-
-
-import 'package:bifrost/Services/paper_jar_service.dart';
-import 'package:bifrost/Services/vanilla_jar_service.dart';
-import 'package:bifrost/Services/server_storage_service.dart';
 import 'package:bifrost/Services/local_runtime_service.dart';
+import 'package:bifrost/Services/paper_jar_service.dart';
+import 'package:bifrost/Services/server_storage_service.dart';
+import 'package:bifrost/Services/vanilla_jar_service.dart';
+import 'package:bifrost/Utils/error_text.dart';
 import 'package:bifrost/Utils/local_runtime_models.dart';
-import 'package:bifrost/Utils/zip_utility.dart';
-import 'package:flutter/material.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:bifrost/Services/discord_webhook_service.dart';
-import 'package:bifrost/Utils/app_colors.dart';
-import 'package:bifrost/Utils/settings_repository.dart';
+import 'package:flutter/foundation.dart';
 
+export 'package:bifrost/Services/Server/server_creator.dart'
+    show ServerCreateCancelledException;
 
-class ServerManagerService extends ChangeNotifier {
-  static final ServerManagerService _instance = ServerManagerService._internal();
+/// The app's single source of truth for servers and their runtime state.
+///
+/// Pages call methods here and rebuild when it calls `notifyListeners()`.
+/// The real work is delegated:
+///
+/// * [ServerStorageService] – files on disk (server folders, properties, worlds)
+/// * [LocalRuntimeService] – the native JVM over a platform channel
+/// * [ServerJarProvider]s – resolving and downloading Vanilla / Paper jars
+/// * [ServerPreferences] – small values in SharedPreferences
+/// * [ServerEventNotifier] – Discord webhooks
+/// * [ConsoleParser], [JavaRuntimeResolver] – pure logic
+/// * [ServerPhase], [ServerCreationStage], [SyncActivity] – the explicit state
+///   machines (see `docs/STATE_MACHINES.md`)
+///
+/// Per-server state lives in one [ServerSession] per server path.
+///
+/// While any server's JVM is active, a single monitor timer refreshes status
+/// and console output. Pages don't need their own timers. See
+/// `docs/ARCHITECTURE.md` for the full picture.
+class ServerManagerService extends ChangeNotifier
+    implements ServerMonitorHost, DriveSyncHost {
+  /// The shared app-wide instance. Every page uses this.
+  factory ServerManagerService() =>
+      _shared ??= ServerManagerService.withDependencies();
 
-  factory ServerManagerService() {
-    return _instance;
-  }
+  static ServerManagerService? _shared;
 
-  ServerManagerService._internal({
-    OfficialServerDownloadService officialServerDownloadService =
-        const OfficialServerDownloadService(),
-    PaperJarService paperJarService = const PaperJarService(),
+  /// Builds an instance with explicit dependencies. Tests use this to pass
+  /// fakes; the app always goes through the default factory.
+  ServerManagerService.withDependencies({
+    ServerJarProvider vanillaJarProvider = const OfficialServerDownloadService(),
+    ServerJarProvider paperJarProvider = const PaperJarService(),
     ServerStorageService serverStorageService = const ServerStorageService(),
     LocalRuntimeService localRuntimeService = const LocalRuntimeService(),
-  }) : _officialServerDownloadService = officialServerDownloadService,
-       _paperJarService = paperJarService,
-       _serverStorageService = serverStorageService,
-       _localRuntimeService = localRuntimeService {
-    _localRuntimeService.setNotificationCallback(
-      onStart: () {
-        if (_lastStartedServerPath != null) {
-          final BifrostServer? server = serverByPath(_lastStartedServerPath!);
-          if (server != null) {
-            startServer(server);
-          }
-        }
-      },
-      onStop: () {
-        if (_lastStartedServerPath != null) {
-          final BifrostServer? server = serverByPath(_lastStartedServerPath!);
-          if (server != null) {
-            stopServer(server);
-          }
-        }
-      },
+    ServerPreferences preferences = const ServerPreferences(),
+    ServerEventNotifier eventNotifier = const ServerEventNotifier(),
+    PlayerUuidResolver playerUuidResolver = const PlayerUuidResolver(),
+    GoogleDriveSyncService? googleDriveSyncService,
+    Duration monitorInterval = const Duration(seconds: 1),
+    MonitorMode monitorMode = MonitorMode.push,
+  }) : _storage = serverStorageService,
+       _runtime = localRuntimeService,
+       _preferences = preferences,
+       _events = eventNotifier,
+       _uuidResolver = playerUuidResolver,
+       _driveOverride = googleDriveSyncService {
+    _monitor = ServerMonitor(
+      runtime: localRuntimeService,
+      host: this,
+      mode: monitorMode,
+      interval: monitorInterval,
+    );
+    _creator = ServerCreator(
+      storage: serverStorageService,
+      vanillaJarProvider: vanillaJarProvider,
+      paperJarProvider: paperJarProvider,
+    )..addListener(notifyListeners);
+    driveSync = DriveSyncCoordinator(
+      host: this,
+      storage: serverStorageService,
+      preferences: preferences,
+      events: eventNotifier,
+      drive: () => _drive,
+    )..addListener(notifyListeners);
+    _runtime.setNotificationCallback(
+      onStart: () => _withLastStartedServer(startServer),
+      onStop: () => _withLastStartedServer(stopServer),
     );
   }
 
-  final OfficialServerDownloadService _officialServerDownloadService;
-  final PaperJarService _paperJarService;
-  final ServerStorageService _serverStorageService;
-  final LocalRuntimeService _localRuntimeService;
+  final ServerStorageService _storage;
+  final LocalRuntimeService _runtime;
+  final ServerPreferences _preferences;
+  final ServerEventNotifier _events;
+  final PlayerUuidResolver _uuidResolver;
+  final GoogleDriveSyncService? _driveOverride;
+  late final ServerMonitor _monitor;
+  late final ServerCreator _creator;
+
+  /// Google Drive upload/restore. Its changes are forwarded to this
+  /// notifier's listeners.
+  late final DriveSyncCoordinator driveSync;
+
+  /// Resolved lazily so tests never touch Google Sign-In unless they inject it.
+  GoogleDriveSyncService get _drive =>
+      _driveOverride ?? GoogleDriveSyncService.instance;
+
+  /// Seconds of play with players online before an auto-sync is triggered.
+  static const int autoSyncPlaytimeSeconds = 300;
+
+  // ------------------------------------------------------------------ state
 
   final List<BifrostServer> _servers = <BifrostServer>[];
-  final Map<String, String> _consoleOutputByServerPath = <String, String>{};
-  final Map<String, int> _consoleOffsetsByServerPath = <String, int>{};
-  final Map<String, bool> _consoleFetchInFlightByServerPath = <String, bool>{};
-  final Map<String, Set<String>> _knownPlayersByServerPath =
-      <String, Set<String>>{};
-  Timer? _serverStatusPollTimer;
-  DateTime _lastProgressNotify = DateTime(0);
+  final Map<String, ServerSession> _sessions = <String, ServerSession>{};
 
-  final Map<String, Set<String>> _onlinePlayersByServerPath = <String, Set<String>>{};
-  static final RegExp _ansiEscapePattern = RegExp(r'\x1B\[[0-9;]*[a-zA-Z]');
-  final Map<String, int> _serverMemoryUsageMb = <String, int>{};
-  final Map<String, int> _playtimeSecondsByServerPath = <String, int>{};
-  final Map<String, DateTime?> _lastSyncTimeByServerPath = <String, DateTime?>{};
-  bool _isSyncing = false;
-  bool get isSyncing => _isSyncing;
+  ServerSession _session(String serverPath) =>
+      _sessions.putIfAbsent(serverPath, ServerSession.new);
+
+  bool isLoadingServers = true;
+
+  /// Why the server list couldn't be read (for example, storage access was
+  /// revoked), or null after a successful load. Unlike [lastErrorMessage]
+  /// this is only about loading, so the home screen can show it instead of
+  /// "No servers yet".
+  String? loadErrorMessage;
+
+  /// Which step of creating a server is running (idle when none).
+  ServerCreationStage get creationStage => _creator.stage;
+
+  bool get isCreatingServer => _creator.isCreating;
+
+  String? get activeDownloadServerName => _creator.serverName;
+  String? get activeDownloadFileName => _creator.fileName;
+  int get downloadedBytes => _creator.downloadedBytes;
+  int? get totalDownloadBytes => _creator.totalBytes;
+
+  String? lastErrorMessage;
+
+  /// What Google Drive sync is doing right now. Only one sync at a time.
+  SyncActivity get syncActivity => driveSync.activity;
+
+  bool get isSyncing => driveSync.isSyncing;
 
   String? _lastStartedServerPath;
   String? get lastStartedServerPath => _lastStartedServerPath;
 
-  Future<void> _loadLastStartedServerPath() async {
-    final SharedPreferences prefs = await SharedPreferences.getInstance();
-    _lastStartedServerPath = prefs.getString('last_started_server_path');
-    notifyListeners();
-  }
-
-  Future<void> _saveLastStartedServerPath(String path) async {
-    _lastStartedServerPath = path;
-    final SharedPreferences prefs = await SharedPreferences.getInstance();
-    await prefs.setString('last_started_server_path', path);
-  }
-
-  void _updateNativeNotification(BifrostServer server) {
-    if (Platform.isAndroid) {
-      _localRuntimeService.updateNotification(
-        name: server.name,
-        type: server.type,
-        version: server.version,
-        status: server.status,
-      );
-    }
-  }
-
-  bool isLoadingServers = true;
-
-  bool isCreatingServer = false;
-  bool _isCreateCancelled = false;
-  String? activeDownloadServerName;
-  String? activeDownloadFileName;
-  int downloadedBytes = 0;
-  int? totalDownloadBytes;
-  String? lastErrorMessage;
-
-  void cancelCreateServer() {
-    if (isCreatingServer) {
-      _isCreateCancelled = true;
-      notifyListeners();
-    }
-  }
+  // --------------------------------------------------------------- queries
 
   List<BifrostServer> get servers => List<BifrostServer>.unmodifiable(_servers);
 
@@ -136,274 +170,192 @@ class ServerManagerService extends ChangeNotifier {
     return null;
   }
 
-  String consoleOutputFor(String serverPath) {
-    return _consoleOutputByServerPath[serverPath] ?? '';
-  }
+  String consoleOutputFor(String serverPath) =>
+      _sessions[serverPath]?.consoleOutput ?? '';
 
-  List<String> knownPlayersFor(String serverPath) {
-    final List<String> players =
-        (_knownPlayersByServerPath[serverPath] ?? <String>{}).toList();
-    players.sort(
-      (String a, String b) => a.toLowerCase().compareTo(b.toLowerCase()),
+  List<String> knownPlayersFor(String serverPath) =>
+      _sessions[serverPath]?.sortedKnownPlayers ?? <String>[];
+
+  List<String> onlinePlayersFor(String serverPath) =>
+      _sessions[serverPath]?.sortedOnlinePlayers ?? <String>[];
+
+  int playtimeFor(String serverPath) =>
+      _sessions[serverPath]?.playtimeSeconds ?? 0;
+
+  DateTime? lastSyncTimeFor(String serverPath) =>
+      _sessions[serverPath]?.lastSyncTime;
+
+  /// Recent events for a server, newest first (status changes, failures,
+  /// Drive sync results, Discord problems).
+  List<ServerActivity> activityFor(String serverPath) =>
+      List<ServerActivity>.unmodifiable(_sessions[serverPath]?.activity ?? const <ServerActivity>[]);
+
+  void _logActivity(String serverPath, String message, {bool isError = false}) {
+    _session(serverPath).addActivity(
+      ServerActivity(at: DateTime.now(), message: message, isError: isError),
     );
-    return players;
+    notifyListeners();
   }
 
-  Future<List<String>> _loadPersistedKnownPlayersFor(String serverPath) async {
-    final SharedPreferences prefs = await SharedPreferences.getInstance();
-    final List<String> players =
-        prefs.getStringList('known_players_$serverPath') ?? const <String>[];
-    return players
-        .where((String player) => player.trim().isNotEmpty)
-        .map((String player) => player.trim())
-        .toSet()
-        .toList()
-      ..sort((String a, String b) => a.toLowerCase().compareTo(b.toLowerCase()));
-  }
-
-  Future<void> _saveKnownPlayersFor(String serverPath) async {
-    final Set<String> players = _knownPlayersByServerPath[serverPath] ?? <String>{};
-    if (players.isEmpty) {
-      return;
+  /// Logs [error] (from a notifier) if there was one.
+  void _logIfFailed(String serverPath, String? error) {
+    if (error != null) {
+      _logActivity(serverPath, error, isError: true);
     }
-    final SharedPreferences prefs = await SharedPreferences.getInstance();
-    final List<String> existingPlayers =
-        prefs.getStringList('known_players_$serverPath') ?? const <String>[];
-    final Set<String> merged = <String>{
-      ...existingPlayers,
-      ...players,
-    };
-    await prefs.setStringList(
-      'known_players_$serverPath',
-      merged.where((String player) => player.trim().isNotEmpty).toList()
-        ..sort((String a, String b) => a.toLowerCase().compareTo(b.toLowerCase())),
-    );
   }
 
-  String _knownPlayerUuidKey(String serverPath, String playerName) {
-    return 'known_player_uuid_${serverPath}_${playerName.trim().toLowerCase()}';
-  }
+  /// Terminal commands sent to this server, newest first.
+  List<String> commandHistoryFor(String serverPath) =>
+      List<String>.unmodifiable(_sessions[serverPath]?.commandHistory ?? const <String>[]);
 
-  Future<String?> _loadKnownPlayerUuidFor(
-    String serverPath,
-    String playerName,
-  ) async {
-    final SharedPreferences prefs = await SharedPreferences.getInstance();
-    return prefs.getString(_knownPlayerUuidKey(serverPath, playerName));
-  }
-
-  Future<void> _saveKnownPlayerUuidFor(
-    String serverPath,
-    String playerName,
-    String uuid,
-  ) async {
-    if (playerName.trim().isEmpty || uuid.trim().isEmpty) {
-      return;
-    }
-    final SharedPreferences prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      _knownPlayerUuidKey(serverPath, playerName),
-      uuid.trim(),
-    );
-  }
-
-  List<String> onlinePlayersFor(String serverPath) {
-    final List<String> players =
-        (_onlinePlayersByServerPath[serverPath] ?? <String>{}).toList();
-    players.sort(
-      (String a, String b) => a.toLowerCase().compareTo(b.toLowerCase()),
-    );
-    return players;
-  }
-
-  int playtimeFor(String serverPath) {
-    return _playtimeSecondsByServerPath[serverPath] ?? 0;
-  }
-
-  DateTime? lastSyncTimeFor(String serverPath) {
-    return _lastSyncTimeByServerPath[serverPath];
-  }
-
-  int memoryUsageFor(String serverPath) {
-    return _serverMemoryUsageMb[serverPath] ?? 0;
-  }
-
+  int memoryUsageFor(String serverPath) =>
+      _sessions[serverPath]?.memoryUsageMb ?? 0;
 
   double? get downloadProgress {
     final int? total = totalDownloadBytes;
     if (total == null || total <= 0) {
       return null;
     }
-
     return (downloadedBytes / total).clamp(0, 1).toDouble();
   }
 
+  bool serverExistsWithName(String name) {
+    return _servers.any(
+      (BifrostServer s) => s.name.toLowerCase() == name.toLowerCase(),
+    );
+  }
+
+  String generateUniqueServerName(String baseName) {
+    if (!serverExistsWithName(baseName)) return baseName;
+    int suffix = 2;
+    while (serverExistsWithName('$baseName ($suffix)')) {
+      suffix++;
+    }
+    return '$baseName ($suffix)';
+  }
+
+  // ------------------------------------------------- loading and creating
+
   Future<void> loadStoredServers() async {
-    await _loadLastStartedServerPath();
+    _lastStartedServerPath = await _preferences.loadLastStartedServerPath();
     try {
       final List<Map<String, Object>> storedServers =
-          await _serverStorageService.loadStoredServers();
+          await _storage.loadStoredServers();
 
       _servers
         ..clear()
         ..addAll(storedServers.map(BifrostServer.fromStorageMap));
       lastErrorMessage = null;
+      loadErrorMessage = null;
 
-      final SharedPreferences prefs = await SharedPreferences.getInstance();
       for (final BifrostServer server in _servers) {
-        final String? syncTimeStr = prefs.getString('gdrive_last_sync_${server.path}');
-        if (syncTimeStr != null) {
-          _lastSyncTimeByServerPath[server.path] = DateTime.tryParse(syncTimeStr);
-        }
+        // Settings are keyed by the server's stable id; move any saved by
+        // older versions under the folder path (no-op after the first run).
+        ServerKeys.register(server.path, server.id);
+        await _preferences.adoptStableKeys(server.path);
+        _session(server.path).lastSyncTime =
+            await _preferences.loadLastSyncTime(server.path);
       }
     } on ServerStorageException catch (error) {
       lastErrorMessage = error.message;
+      loadErrorMessage = error.message;
     } finally {
       isLoadingServers = false;
       notifyListeners();
     }
+
+    // If the app was killed while the foreground service kept a server
+    // running, pick its status back up instead of showing it as Offline.
+    unawaited(_reattachToActiveServer());
   }
 
+  void cancelCreateServer() => _creator.cancel();
 
-  Future<String?> createServer(AddServerResult newServer) async {
-    isCreatingServer = true;
-    _isCreateCancelled = false;
-    activeDownloadServerName = newServer.name;
-    activeDownloadFileName = null;
-    downloadedBytes = 0;
-    totalDownloadBytes = null;
+  /// Creates the server folder and downloads its jar.
+  /// On failure [lastErrorMessage] is set too.
+  Future<ActionResult> createServer(AddServerResult newServer) async {
     lastErrorMessage = null;
-    notifyListeners();
-
-    ServerStorageResult? storageResult;
-    try {
-      if (_isCreateCancelled) {
-        throw const ServerCreateCancelledException();
-      }
-      storageResult = await _serverStorageService
-          .createServerStructure(newServer);
-      if (_isCreateCancelled) {
-        throw const ServerCreateCancelledException();
-      }
-      final ServerJarDownloadResult downloadResult =
-          await _downloadServerJar(newServer, storageResult);
-      if (_isCreateCancelled) {
-        throw const ServerCreateCancelledException();
-      }
-
-      await _serverStorageService.writeDownloadMetadata(
-        storage: storageResult,
-        downloadMetadata: <String, Object?>{
-          'project': downloadResult.artifact.projectName,
-          'minecraftVersion': downloadResult.artifact.minecraftVersion,
-          'fileName': downloadResult.artifact.fileName,
-          'downloadUrl': downloadResult.artifact.downloadUrl.toString(),
-          'sha1': downloadResult.artifact.sha1 ?? downloadResult.artifact.sha256,
-          'buildId': downloadResult.artifact.buildId,
-          'channel': downloadResult.artifact.channel,
-          'path': downloadResult.destinationFile.path,
-        },
-      );
-
-      await loadStoredServers();
-      return 'Created ${newServer.name} and downloaded ${downloadResult.artifact.fileName}';
-    } catch (error) {
-      if (storageResult != null) {
-        try {
-          await _serverStorageService.deleteServerDirectory(storageResult.serverDirectory.path);
-        } catch (cleanupError) {
-          debugPrint('Failed to clean up partial server directory: $cleanupError');
-        }
-      }
-      if (_isCreateCancelled) {
-        lastErrorMessage = 'Server creation cancelled.';
-        return 'Server creation cancelled.';
-      }
-      if (error is ServerJarDownloadException) {
-        lastErrorMessage = error.message;
-        return error.message;
-      } else if (error is ServerStorageException) {
-        lastErrorMessage = error.message;
-        return error.message;
-      } else {
-        lastErrorMessage = 'Unable to create the selected server: $error';
-        return lastErrorMessage;
-      }
-    } finally {
-      isCreatingServer = false;
-      activeDownloadServerName = null;
-      activeDownloadFileName = null;
-      downloadedBytes = 0;
-      totalDownloadBytes = null;
+    final ActionResult result = await _creator.create(
+      newServer,
+      onCreated: loadStoredServers,
+    );
+    if (result is ActionFailure) {
+      lastErrorMessage = result.message;
       notifyListeners();
     }
+    return result;
   }
 
-  ServerJarProvider _getJarProvider(String serverType) {
-    if (serverType.toLowerCase() == 'paper') {
-      return _paperJarService;
+  /// Moves every server found in [oldBasePath] into the current servers
+  /// folder (Settings), carrying their saved settings along. Returns a
+  /// summary for the user.
+  Future<ActionResult> moveServersFrom(String oldBasePath) async {
+    final BifrostServer? running = _servers
+        .where((BifrostServer s) => s.isOnline || s.isBusy)
+        .firstOrNull;
+    if (running != null) {
+      return ActionFailure('Stop ${running.name} before moving servers.');
     }
-    return _officialServerDownloadService;
+    final String newBasePath = await _storage.resolveBaseDirectoryPath();
+    final List<String> folders = await _storage.listServerFolders(oldBasePath);
+    int moved = 0;
+    final List<String> failures = <String>[];
+    for (final String folder in folders) {
+      try {
+        final String newPath = await _storage.moveServerFolder(
+          serverPath: folder,
+          newBaseDirectoryPath: newBasePath,
+        );
+        ServerKeys.copy(folder, newPath);
+        await _preferences.moveServer(folder, newPath);
+        _sessions.remove(folder);
+        moved++;
+      } catch (error) {
+        failures.add(describeError(error));
+      }
+    }
+    await loadStoredServers();
+    if (failures.isEmpty) {
+      return ActionSuccess('Moved $moved server${moved == 1 ? '' : 's'} to the new folder.');
+    }
+    return ActionFailure('Moved $moved of ${folders.length} servers. ${failures.first}');
   }
 
-  Future<ServerJarDownloadResult> _downloadServerJar(
-    AddServerResult newServer,
-    ServerStorageResult storageResult,
-  ) async {
-    if (_isCreateCancelled) {
-      throw const ServerCreateCancelledException();
+  /// Deletes the server folder and its saved settings. Only allowed while
+  /// the server is fully stopped ([ServerPhase.canChangeFiles]); deleting
+  /// the files of a running server would crash it and lose the world.
+  Future<ActionResult> deleteServer(BifrostServer server) async {
+    if (!_latest(server).phase.canChangeFiles) {
+      return _blocked(server, 'Stop ${server.name} before deleting it.');
     }
-    final ServerJarProvider provider = _getJarProvider(newServer.serverType);
-    final ServerJarArtifact artifact = await provider.resolveArtifact(newServer.version);
-    if (_isCreateCancelled) {
-      throw const ServerCreateCancelledException();
-    }
-    activeDownloadFileName = artifact.fileName;
-    notifyListeners();
-
-    return provider.downloadResolvedArtifact(
-      artifact: artifact,
-      storage: storageResult,
-      onProgress: (int receivedBytes, int? totalBytes) {
-        if (_isCreateCancelled) {
-          throw const ServerCreateCancelledException();
-        }
-        downloadedBytes = receivedBytes;
-        totalDownloadBytes = totalBytes;
-        final DateTime now = DateTime.now();
-        if (now.difference(_lastProgressNotify).inMilliseconds > 16) {
-          _lastProgressNotify = now;
-          notifyListeners();
-        }
-      },
-    );
-  }
-
-  Future<String?> deleteServer(BifrostServer server) async {
     try {
       if (server.path.trim().isNotEmpty) {
-        await _serverStorageService.deleteServerDirectory(server.path);
+        await _storage.deleteServerDirectory(server.path);
       }
+      _sessions.remove(server.path);
+      await _preferences.clearServer(server.path);
+      ServerKeys.unregister(server.path);
       if (_lastStartedServerPath == server.path) {
         _lastStartedServerPath = null;
         if (Platform.isAndroid) {
           try {
-            await _localRuntimeService.cancelNotification();
+            await _runtime.cancelNotification();
           } catch (e) {
             debugPrint('Failed to cancel Android notification on server deletion: $e');
           }
         }
-        final SharedPreferences prefs = await SharedPreferences.getInstance();
-        await prefs.remove('last_started_server_path');
+        await _preferences.clearLastStartedServerPath();
       }
       await loadStoredServers();
-      return 'Deleted ${server.name}';
+      return ActionSuccess('Deleted ${server.name}');
     } on ServerStorageException catch (error) {
       lastErrorMessage = error.message;
       notifyListeners();
-      return error.message;
+      return ActionFailure(error.message);
     }
   }
+
+  // ------------------------------------------------------------ lifecycle
 
   Future<void> testRuntime(BifrostServer server) async {
     if (server.path.trim().isEmpty) {
@@ -412,26 +364,25 @@ class ServerManagerService extends ChangeNotifier {
 
     _updateServer(
       server.path,
-      isBusy: true,
+      isTestingRuntime: true,
       consoleLabel: 'Testing JVM',
       runtimeMessage:
           'Preparing bundled runtime and running java -version using the local JVM launch model.',
     );
 
     try {
-      final int runtimeMajor = _runtimeMajorForServer(server);
-      final LocalRuntimeStatus preparedStatus = await _localRuntimeService
+      final int runtimeMajor = _runtimeMajorFor(server);
+      final LocalRuntimeStatus preparedStatus = await _runtime
           .prepareBundledRuntimeHome(runtimeMajor: runtimeMajor);
-      final LocalRuntimeTestResult testResult = await _localRuntimeService
-          .runJavaVersion(
-            workingDirectory: server.path,
-            runtimeMajor: runtimeMajor,
-          );
+      final LocalRuntimeTestResult testResult = await _runtime.runJavaVersion(
+        workingDirectory: server.path,
+        runtimeMajor: runtimeMajor,
+      );
 
       final bool passed = testResult.exitCode == 0;
       _updateServer(
         server.path,
-        isBusy: false,
+        isTestingRuntime: false,
         consoleLabel: passed ? 'Runtime OK' : 'Runtime Failed',
         runtimeMessage:
             'Local runtime test exit=${testResult.exitCode}. '
@@ -445,49 +396,85 @@ class ServerManagerService extends ChangeNotifier {
     } on LocalRuntimeServiceException catch (error) {
       _updateServer(
         server.path,
-        isBusy: false,
+        isTestingRuntime: false,
         consoleLabel: 'Runtime Error',
         runtimeMessage: error.message,
       );
     } catch (_) {
       _updateServer(
         server.path,
-        isBusy: false,
+        isTestingRuntime: false,
         consoleLabel: 'Runtime Error',
         runtimeMessage: 'Unable to complete the local runtime test.',
       );
     }
   }
 
-  Future<void> startServer(BifrostServer server) async {
+  /// The other server whose JVM may be up, if any. The native runtime runs
+  /// one server at a time.
+  BifrostServer? _otherActiveServer(String serverPath) {
+    return _servers
+        .where((BifrostServer s) => s.path != serverPath && s.phase.isActive)
+        .firstOrNull;
+  }
+
+  /// The freshest copy of [server] (callers may hold an old one).
+  BifrostServer _latest(BifrostServer server) => serverByPath(server.path) ?? server;
+
+  /// Rejects an action that [ServerPhase] doesn't allow right now, with a
+  /// message that is also shown on the server.
+  ActionFailure _blocked(BifrostServer server, String message) {
+    _updateServer(server.path, runtimeMessage: message);
+    _logActivity(server.path, message);
+    return ActionFailure(message);
+  }
+
+  /// Starts the server. Allowed from offline, stopped or error
+  /// ([ServerPhase.canStart]); `restartServer` also uses it mid-restart.
+  Future<ActionResult> startServer(
+    BifrostServer server, {
+    bool partOfRestart = false,
+  }) async {
     if (server.path.trim().isEmpty) {
-      return;
+      return const ActionFailure('This server has no folder.');
+    }
+    final ServerPhase phase = _latest(server).phase;
+    if (!phase.canStart && !(partOfRestart && phase == ServerPhase.restarting)) {
+      return _blocked(server, switch (phase) {
+        ServerPhase.running => '${server.name} is already running.',
+        ServerPhase.starting => '${server.name} is already starting.',
+        _ => 'Wait until ${server.name} has stopped, then start it again.',
+      });
     }
 
-    _consoleOutputByServerPath[server.path] = '';
-    _consoleOffsetsByServerPath[server.path] = 0;
-    _onlinePlayersByServerPath[server.path] = <String>{};
-    await _saveLastStartedServerPath(server.path);
+    final BifrostServer? running = _otherActiveServer(server.path);
+    if (running != null) {
+      return _blocked(
+        server,
+        'Stop ${running.name} first. Bifrost runs one server at a time.',
+      );
+    }
+
+    _session(server.path).resetForLaunch();
+    _lastStartedServerPath = server.path;
+    await _preferences.saveLastStartedServerPath(server.path);
     _updateNativeNotification(server);
 
     _updateServer(
       server.path,
-      isBusy: true,
-      status: 'Starting',
-      consoleLabel: 'Bootstrapping',
+      phase: ServerPhase.starting,
       runtimeMessage:
           'Preparing eula.txt, resolving the downloaded jar, and launching the local JVM.',
     );
 
     try {
-      final ServerLaunchConfig launchConfig = await _serverStorageService
-          .prepareServerLaunch(
-            serverPath: server.path,
-            memoryLabel: server.memoryLabel,
-          );
+      final ServerLaunchConfig launchConfig = await _storage.prepareServerLaunch(
+        serverPath: server.path,
+        memoryLabel: server.memoryLabel,
+      );
 
-      final int runtimeMajor = _runtimeMajorForServer(server);
-      final LocalServerStatus status = await _localRuntimeService.startServer(
+      final int runtimeMajor = _runtimeMajorFor(server);
+      final LocalServerStatus status = await _runtime.startServer(
         serverPath: launchConfig.serverDirectory.path,
         jarPath: launchConfig.jarFilePath,
         maxRamMb: launchConfig.maxRamMb,
@@ -500,262 +487,615 @@ class ServerManagerService extends ChangeNotifier {
         fallbackMessage:
             'Launching ${launchConfig.jarFilePath} with Java $runtimeMajor and ${launchConfig.maxRamMb} MB.',
       );
-      _startServerStatusPolling(server: server);
+      _startMonitoring(server.path);
+      return ActionSuccess('Starting ${server.name}…');
     } on ServerStorageException catch (error) {
-      _updateServer(
-        server.path,
-        isBusy: false,
-        status: 'Error',
-        consoleLabel: 'Launch Failed',
-        runtimeMessage: error.message,
-      );
+      return _markFailed(server.path, 'Launch Failed', error.message);
     } on LocalRuntimeServiceException catch (error) {
-      _updateServer(
-        server.path,
-        isBusy: false,
-        status: 'Error',
-        consoleLabel: 'Launch Failed',
-        runtimeMessage: error.message,
-      );
+      return _markFailed(server.path, 'Launch Failed', error.message);
     } catch (_) {
-      _updateServer(
-        server.path,
-        isBusy: false,
-        status: 'Error',
-        consoleLabel: 'Launch Failed',
-        runtimeMessage: 'Unable to start the local server runtime.',
-      );
+      return _markFailed(server.path, 'Launch Failed', 'Unable to start the local server runtime.');
     }
   }
 
-  Future<void> stopServer(BifrostServer server) async {
+  /// Asks the server to stop. Allowed while starting or running, and after
+  /// an error (the process may still be alive). See [ServerPhase.canStop].
+  @override
+  Future<ActionResult> stopServer(BifrostServer server) async {
     if (server.path.trim().isEmpty) {
-      return;
+      return const ActionFailure('This server has no folder.');
+    }
+    final ServerPhase phase = _latest(server).phase;
+    if (!phase.canStop && phase != ServerPhase.error) {
+      return _blocked(server, switch (phase) {
+        ServerPhase.stopping || ServerPhase.restarting =>
+          '${server.name} is already stopping.',
+        _ => '${server.name} is not running.',
+      });
     }
 
-    _onlinePlayersByServerPath[server.path] = <String>{};
+    _session(server.path).onlinePlayers.clear();
     _updateServer(
       server.path,
-      isBusy: true,
-      status: 'Stopping',
-      consoleLabel: 'Stopping',
+      phase: ServerPhase.stopping,
       runtimeMessage: 'Sending graceful stop command to the local server JVM.',
     );
 
     try {
-      final LocalServerStatus status = await _localRuntimeService.stopServer();
+      final LocalServerStatus status = await _runtime.stopServer();
       _applyServerStatus(serverPath: server.path, status: status);
-      _startServerStatusPolling(server: server);
+      _startMonitoring(server.path);
+      return ActionSuccess('Stopping ${server.name}…');
     } on LocalRuntimeServiceException catch (error) {
-      _updateServer(
-        server.path,
-        isBusy: false,
-        status: 'Error',
-        consoleLabel: 'Stop Failed',
-        runtimeMessage: error.message,
-      );
+      return _markFailed(server.path, 'Stop Failed', error.message);
     } catch (_) {
-      _updateServer(
-        server.path,
-        isBusy: false,
-        status: 'Error',
-        consoleLabel: 'Stop Failed',
-        runtimeMessage: 'Unable to stop the local server runtime.',
-      );
+      return _markFailed(server.path, 'Stop Failed', 'Unable to stop the local server runtime.');
     }
   }
 
-  Future<void> restartServer(BifrostServer server) async {
+  /// Stops the running server, waits for the process to exit, and starts it
+  /// again. Only allowed while running ([ServerPhase.canRestart]).
+  Future<ActionResult> restartServer(BifrostServer server) async {
     if (server.path.trim().isEmpty) {
-      return;
+      return const ActionFailure('This server has no folder.');
+    }
+    final BifrostServer current = _latest(server);
+    if (!current.phase.canRestart) {
+      return _blocked(server, '${server.name} can only be restarted while it is running.');
     }
 
     _updateServer(
       server.path,
-      isBusy: true,
-      status: 'Restarting',
-      consoleLabel: 'Restarting',
+      phase: ServerPhase.restarting,
       runtimeMessage: 'Stopping the server before launching it again.',
     );
 
     try {
-      if (server.isOnline || server.isBusy) {
-        await _localRuntimeService.stopServer();
-        await _waitForServerIdle();
-      }
-
-      final BifrostServer latestServer = serverByPath(server.path) ?? server;
-      await startServer(latestServer.copyWith(isBusy: false));
+      await _runtime.stopServer();
+      await _waitForServerIdle();
+      return await startServer(_latest(server), partOfRestart: true);
     } on LocalRuntimeServiceException catch (error) {
-      _updateServer(
-        server.path,
-        isBusy: false,
-        status: 'Error',
-        consoleLabel: 'Restart Failed',
-        runtimeMessage: error.message,
-      );
+      return _markFailed(server.path, 'Restart Failed', error.message);
     } on ServerStorageException catch (error) {
-      _updateServer(
-        server.path,
-        isBusy: false,
-        status: 'Error',
-        consoleLabel: 'Restart Failed',
-        runtimeMessage: error.message,
-      );
+      return _markFailed(server.path, 'Restart Failed', error.message);
     } catch (_) {
-      _updateServer(
-        server.path,
-        isBusy: false,
-        status: 'Error',
-        consoleLabel: 'Restart Failed',
-        runtimeMessage: 'Unable to restart the server.',
-      );
+      return _markFailed(server.path, 'Restart Failed', 'Unable to restart the server.');
     }
   }
 
+  ActionFailure _markFailed(String serverPath, String consoleLabel, String message) {
+    _updateServer(
+      serverPath,
+      phase: ServerPhase.error,
+      consoleLabel: consoleLabel,
+      runtimeMessage: message,
+    );
+    _logActivity(serverPath, '$consoleLabel: $message', isError: true);
+    return ActionFailure(message);
+  }
+
+  int _runtimeMajorFor(BifrostServer server) {
+    return JavaRuntimeResolver.runtimeMajorFor(
+      serverType: server.type,
+      minecraftVersion: server.version,
+    );
+  }
+
+  Future<void> _waitForServerIdle() async {
+    for (var attempt = 0; attempt < 45; attempt++) {
+      final LocalServerStatus status = await _runtime.getServerStatus();
+      if (!status.isBusy) {
+        return;
+      }
+      await Future<void>.delayed(const Duration(seconds: 2));
+    }
+
+    throw const LocalRuntimeServiceException(
+      'Timed out waiting for the server to stop.',
+    );
+  }
+
+  Future<void> _withLastStartedServer(
+    Future<void> Function(BifrostServer server) action,
+  ) async {
+    final String? path = _lastStartedServerPath;
+    final BifrostServer? server = path == null ? null : serverByPath(path);
+    if (server != null) {
+      await action(server);
+    }
+  }
+
+  // ------------------------------------------------------------ monitoring
+  //
+  // One timer for the whole app. It runs while a JVM is active (starting,
+  // running or stopping) and stops itself afterwards. Every tick fetches new
+  // console output; every other tick also refreshes status, memory and
+  // playtime. Pages just listen for changes.
+
+  /// Whether the background monitor is currently running.
+  @visibleForTesting
+  bool get isMonitoring => _monitor.isActive;
+
+  /// The monitor itself, for tests that feed it events.
+  @visibleForTesting
+  ServerMonitor get monitor => _monitor;
+
+  void _startMonitoring(String serverPath) => _monitor.start(serverPath);
+
+  void _stopMonitoring() => _monitor.stop();
+
+  /// One poll step. Public only so tests can drive it without timers.
+  @visibleForTesting
+  Future<void> monitorTick() => _monitor.tick();
+
+  // ServerMonitorHost -----------------------------------------------------
+
+  @override
+  String? resolveActiveServerPath(String? reportedPath, String? monitoredPath) {
+    if (reportedPath != null && serverByPath(reportedPath) != null) {
+      return reportedPath;
+    }
+    return monitoredPath;
+  }
+
+  @override
+  Future<void> applyMonitoredStatus(
+    String serverPath,
+    LocalServerStatus status,
+    Duration elapsed,
+  ) async {
+    _applyServerStatus(serverPath: serverPath, status: status);
+    await _accruePlaytime(serverPath, status, elapsed);
+  }
+
+  @override
+  void applyConsoleOutput(String serverPath, LocalConsoleOutput console) {
+    final ServerSession session = _session(serverPath);
+    final int lastOffset = session.consoleOffset;
+    if (console.reset || console.totalWritten < lastOffset) {
+      session.replaceConsole(console.output);
+    } else {
+      session.appendConsole(console.output);
+    }
+    session.consoleOffset = console.totalWritten;
+    if (console.output.isNotEmpty) {
+      _ingestConsole(serverPath, console.output);
+      notifyListeners();
+    }
+  }
+
+  @override
+  Future<void> pollConsole(String serverPath) => fetchConsoleDeltasFor(serverPath);
+
+  @override
+  int consoleOffsetFor(String serverPath) => _session(serverPath).consoleOffset;
+
+  // DriveSyncHost ---------------------------------------------------------
+
+  @override
+  BifrostServer latestServer(BifrostServer server) => _latest(server);
+
+  @override
+  Future<void> waitForServerIdle() => _waitForServerIdle();
+
+  @override
+  void recordSyncTime(String serverPath, DateTime when) {
+    _session(serverPath).lastSyncTime = when;
+  }
+
+  @override
+  void logActivity(String serverPath, String message, {bool isError = false}) =>
+      _logActivity(serverPath, message, isError: isError);
+
+  Future<void> _accruePlaytime(
+    String serverPath,
+    LocalServerStatus status,
+    Duration elapsed,
+  ) async {
+    final ServerSession session = _session(serverPath);
+    if (status.state != 'running' || session.onlinePlayers.isEmpty) {
+      return;
+    }
+    session.playtimeSeconds += elapsed.inSeconds;
+    notifyListeners();
+
+    if (session.playtimeSeconds < autoSyncPlaytimeSeconds) {
+      return;
+    }
+    session.playtimeSeconds = 0;
+    final bool autoSyncEnabled = await _preferences.isAutoSyncEnabled(serverPath);
+    final BifrostServer? server = serverByPath(serverPath);
+    if (autoSyncEnabled && server != null && _drive.currentUser != null) {
+      _logActivity(serverPath, 'Auto-sync started after 5 minutes of play.');
+      unawaited(syncWorldToGoogleDrive(server));
+    }
+  }
+
+  Future<void> _reattachToActiveServer() async {
+    try {
+      final LocalServerStatus status = await _runtime.getServerStatus();
+      final String? path = status.activeServerPath;
+      if (path == null || serverByPath(path) == null) {
+        return;
+      }
+      _applyServerStatus(serverPath: path, status: status);
+      if (ServerPhase.fromNative(status.state).isActive) {
+        _startMonitoring(path);
+      }
+    } catch (_) {
+      // No native runtime available (e.g. tests, unsupported platform).
+    }
+  }
+
+  /// Fetches status once and resumes monitoring if the server is active.
+  /// Pages call this when opened so they show fresh data immediately.
   Future<void> refreshServerStatusFor(String serverPath) async {
     try {
-      final LocalServerStatus status = await _localRuntimeService.getServerStatus();
+      final LocalServerStatus status = await _runtime.getServerStatus();
       final String activeServerPath = status.activeServerPath ?? serverPath;
       _applyServerStatus(serverPath: activeServerPath, status: status);
 
-      if (status.state != 'idle' && status.state != 'stopped') {
+      if (ServerStateLabels.hasConsole(status.state)) {
         await fetchConsoleDeltasFor(activeServerPath);
+      }
+      if (ServerPhase.fromNative(status.state).isActive) {
+        _startMonitoring(activeServerPath);
       }
     } catch (_) {
       // A dashboard/terminal refresh should not surface transient channel errors.
     }
   }
 
+  /// Pulls console output written since the last read and appends it.
+  /// Returns the new output (empty if nothing new or a fetch is in flight).
   Future<String> fetchConsoleDeltasFor(String serverPath) async {
-    if (_consoleFetchInFlightByServerPath[serverPath] == true) {
+    final ServerSession session = _session(serverPath);
+    if (session.consoleFetchInFlight) {
       return '';
     }
-    _consoleFetchInFlightByServerPath[serverPath] = true;
-    String newOutput = '';
+    session.consoleFetchInFlight = true;
     try {
-      final int lastOffset = _consoleOffsetsByServerPath[serverPath] ?? 0;
-      final LocalConsoleOutput result = await _localRuntimeService.getServerConsoleOutput(lastOffset);
-      
-      final String output = result.output;
-      newOutput = output;
-      final int totalWritten = result.totalWritten;
-      final bool reset = result.reset;
-
-      if (reset || totalWritten < lastOffset) {
-        _consoleOutputByServerPath[serverPath] = _capConsoleOutput(output);
-      } else if (output.isNotEmpty) {
-        final String currentBuffer = _consoleOutputByServerPath[serverPath] ?? '';
-        _consoleOutputByServerPath[serverPath] = _capConsoleOutput(currentBuffer + output);
-      }
-
-      _consoleOffsetsByServerPath[serverPath] = totalWritten;
-
-      if (output.isNotEmpty) {
-        _rememberPlayersFromConsole(serverPath, output);
-        _updateOnlinePlayersFromConsole(serverPath, output);
-        notifyListeners();
-      }
+      final LocalConsoleOutput result = await _runtime.getServerConsoleOutput(
+        session.consoleOffset,
+      );
+      applyConsoleOutput(serverPath, result);
+      return result.output;
     } catch (_) {
-      // Ignore channel errors during background sync
+      // Ignore channel errors during background sync.
+      return '';
     } finally {
-      _consoleFetchInFlightByServerPath[serverPath] = false;
+      session.consoleFetchInFlight = false;
     }
-    return newOutput;
   }
 
-  Future<String?> sendServerCommand({
+  void _applyServerStatus({
+    required String serverPath,
+    required LocalServerStatus status,
+    String? fallbackMessage,
+  }) {
+    final ServerSession session = _session(serverPath);
+    session.memoryUsageMb = status.memoryUsageMb;
+    if (status.consoleOutput.trim().isNotEmpty) {
+      session.replaceConsole(status.consoleOutput);
+      _ingestConsole(serverPath, status.consoleOutput);
+    }
+    _updateServer(
+      serverPath,
+      phase: ServerPhase.fromNative(status.state),
+      runtimeMessage: status.lastMessage ?? fallbackMessage,
+      fromNative: true,
+    );
+  }
+
+  /// Updates online and known players from console text and persists new names.
+  void _ingestConsole(String serverPath, String output) {
+    final ConsoleScan scan = ConsoleParser.scan(output);
+    if (scan.isEmpty) {
+      return;
+    }
+    final ServerSession session = _session(serverPath);
+    final bool onlineChanged = session.applyPresence(scan.presenceEvents);
+    final bool knownChanged = session.rememberPlayers(scan.mentionedPlayers);
+
+    scan.playerUuids.forEach((String player, String uuid) {
+      unawaited(_preferences.savePlayerUuid(serverPath, player, uuid));
+    });
+    if (knownChanged) {
+      unawaited(_preferences.mergeKnownPlayers(serverPath, session.knownPlayers));
+    }
+    if (onlineChanged || knownChanged) {
+      notifyListeners();
+    }
+  }
+
+  /// The only place a server's [ServerPhase] changes.
+  ///
+  /// [fromNative] marks a state reported by the runtime: it is applied as a
+  /// fact unless the current phase declines it
+  /// ([ServerPhase.acceptsNativeReport]). Transitions missing from
+  /// [ServerPhase.allowedNext] are still applied (the runtime is the
+  /// authority) but logged in debug builds, because they point to a bug.
+  void _updateServer(
+    String serverPath, {
+    ServerPhase? phase,
+    String? consoleLabel,
+    String? runtimeMessage,
+    bool? isTestingRuntime,
+    bool fromNative = false,
+  }) {
+    final int index = _servers.indexWhere(
+      (BifrostServer server) => server.path == serverPath,
+    );
+    if (index == -1) {
+      return;
+    }
+
+    final BifrostServer current = _servers[index];
+    ServerPhase? next = phase;
+    if (next != null && next != current.phase) {
+      if (fromNative && !current.phase.acceptsNativeReport(next)) {
+        next = null;
+      } else if (!current.phase.canTransitionTo(next)) {
+        debugPrint(
+          'ServerPhase: unexpected ${current.phase.name} -> ${next.name} '
+          'for $serverPath${fromNative ? ' (reported by runtime)' : ''}',
+        );
+      }
+    }
+
+    _servers[index] = current.copyWith(
+      phase: next,
+      consoleLabel: consoleLabel,
+      runtimeMessage: runtimeMessage,
+      isTestingRuntime: isTestingRuntime,
+    );
+    if (_lastStartedServerPath == serverPath) {
+      _updateNativeNotification(_servers[index]);
+    }
+    notifyListeners();
+
+    if (next != null && next != current.phase) {
+      _logActivity(
+        serverPath,
+        'Status: ${next.label}',
+        isError: next == ServerPhase.error,
+      );
+      unawaited(
+        _events
+            .onStatusChanged(_servers[index], current.phase, next)
+            .then((String? error) => _logIfFailed(serverPath, error)),
+      );
+    }
+  }
+
+  void _updateNativeNotification(BifrostServer server) {
+    if (Platform.isAndroid) {
+      _runtime.updateNotification(
+        name: server.name,
+        type: server.type,
+        version: server.version,
+        status: server.status,
+      );
+    }
+  }
+
+  // -------------------------------------------------------------- console
+
+  /// Sends [command] to the running server's console. Commands typed by the
+  /// user are kept in the terminal history; pass [recordInHistory] false for
+  /// commands Bifrost sends itself.
+  @override
+  Future<ActionResult> sendServerCommand({
     required BifrostServer server,
     required String command,
+    bool recordInHistory = true,
   }) async {
     final String trimmedCommand = command.trim();
     if (trimmedCommand.isEmpty) {
-      return null;
+      return const ActionFailure('Type a command first.');
     }
 
     try {
-      final LocalServerStatus status = await _localRuntimeService
-          .sendServerCommand(trimmedCommand);
+      final LocalServerStatus status = await _runtime.sendServerCommand(
+        trimmedCommand,
+      );
+      if (recordInHistory) {
+        _session(server.path).rememberCommand(trimmedCommand);
+      }
       _applyServerStatus(serverPath: server.path, status: status);
-      return 'Sent: $trimmedCommand';
+      return ActionSuccess('Sent: $trimmedCommand');
     } on LocalRuntimeServiceException catch (error) {
       _updateServer(server.path, runtimeMessage: error.message);
-      return error.message;
+      return ActionFailure(error.message);
     }
   }
+
+  // ------------------------------------------------- files, worlds, config
 
   Future<Map<String, String>> readServerProperties(BifrostServer server) {
-    return _serverStorageService.readServerProperties(server.path);
+    return _storage.readServerProperties(server.path);
   }
 
+  @override
   Future<String> resolveWorldDirectoryPath(BifrostServer server) {
-    return _serverStorageService.resolveWorldDirectoryPath(server.path);
+    return _storage.resolveWorldDirectoryPath(server.path);
   }
 
-  Future<String?> exportWorldBackup(BifrostServer server) async {
+  Future<ActionResult> exportWorldBackup(BifrostServer server) async {
     try {
-      final String destination = await _serverStorageService.exportWorldBackup(
-        server.path,
-      );
-      return 'World exported to $destination';
+      final String destination = await _storage.exportWorldBackup(server.path);
+      return ActionSuccess('World exported to $destination');
     } on ServerStorageException catch (error) {
       _updateServer(server.path, runtimeMessage: error.message);
-      return error.message;
+      return ActionFailure(error.message);
     }
   }
 
-
-
-  Future<String?> importWorldFromDirectory({
+  Future<ActionResult> importWorldFromDirectory({
     required BifrostServer server,
     required String sourcePath,
   }) async {
     if (server.isOnline || server.isBusy) {
-      return 'Stop the server before uploading a world.';
+      return const ActionFailure('Stop the server before uploading a world.');
     }
     try {
-      await _serverStorageService.importWorldFromDirectory(
+      final String? backup = await _storage.importWorldFromDirectory(
         serverPath: server.path,
         sourcePath: sourcePath,
       );
-      return 'World uploaded from $sourcePath';
+      return ActionSuccess('World uploaded from $sourcePath.${DriveSyncCoordinator.backupNote(backup)}');
     } on ServerStorageException catch (error) {
       _updateServer(server.path, runtimeMessage: error.message);
-      return error.message;
+      return ActionFailure(error.message);
     }
   }
 
-  Future<String?> regenerateWorld(BifrostServer server) async {
+  Future<ActionResult> regenerateWorld(BifrostServer server) async {
     if (server.isOnline || server.isBusy) {
-      return 'Stop the server before regenerating the world.';
+      return const ActionFailure('Stop the server before regenerating the world.');
     }
     try {
-      final String seed = await _serverStorageService
-          .regenerateWorldWithRandomSeed(server.path);
-      return 'World regenerated with seed $seed';
+      final ({String seed, String? backupPath}) result =
+          await _storage.regenerateWorldWithRandomSeed(server.path);
+      return ActionSuccess(
+        'New world will generate with seed ${result.seed} on next start.'
+        '${DriveSyncCoordinator.backupNote(result.backupPath)}',
+      );
     } on ServerStorageException catch (error) {
       _updateServer(server.path, runtimeMessage: error.message);
-      return error.message;
+      return ActionFailure(error.message);
     }
   }
 
-  Future<Map<String, List<String>>> readPlayerAccessLists(
-    BifrostServer server,
-  ) {
-    return _serverStorageService.readPlayerAccessLists(server.path);
+  Future<bool> isEulaAccepted(BifrostServer server) async {
+    try {
+      return await _storage.isEulaAccepted(server.path);
+    } catch (_) {
+      return false;
+    }
   }
 
+  Future<ActionResult> acceptEula(BifrostServer server) async {
+    try {
+      await _storage.acceptEula(server.path);
+      return const ActionSuccess('EULA accepted.');
+    } on ServerStorageException catch (error) {
+      _updateServer(server.path, runtimeMessage: error.message);
+      return ActionFailure(error.message);
+    }
+  }
+
+  Future<ActionResult> updateServerProperty({
+    required BifrostServer server,
+    required String key,
+    required String value,
+  }) {
+    return _writeProperty(
+      server,
+      key,
+      value,
+      'Updated $key=$value. Restart the server to apply it.',
+    );
+  }
+
+  Future<ActionResult> updateOnlineMode({
+    required BifrostServer server,
+    required bool enabled,
+  }) {
+    return _writeProperty(
+      server,
+      'online-mode',
+      enabled ? 'true' : 'false',
+      enabled
+          ? 'Online authentication enabled. Restart the server to apply it.'
+          : 'Online authentication disabled. Restart the server to apply it.',
+    );
+  }
+
+  Future<ActionResult> _writeProperty(
+    BifrostServer server,
+    String key,
+    String value,
+    String successMessage,
+  ) async {
+    try {
+      await _storage.updateServerProperty(
+        serverPath: server.path,
+        key: key,
+        value: value,
+      );
+      _updateServer(server.path, runtimeMessage: successMessage);
+      return ActionSuccess(successMessage);
+    } on ServerStorageException catch (error) {
+      _updateServer(server.path, runtimeMessage: error.message);
+      return ActionFailure(error.message);
+    }
+  }
+
+  // --------------------------------------------------------------- players
+
+  Future<Map<String, List<String>>> readPlayerAccessLists(BifrostServer server) {
+    return _storage.readPlayerAccessLists(server.path);
+  }
+
+  /// Adds a player or IP to whitelist/ops/bans by editing the JSON file.
+  /// Only valid while the server is fully stopped; while it runs, send the
+  /// matching console command instead.
+  ///
+  /// Name-based entries get a real UUID (known from this server's history,
+  /// looked up from Mojang in online mode, or computed in offline mode),
+  /// because Minecraft ignores entries without one.
+  ///
+  /// Throws [ServerStorageException] or [PlayerUuidException] with a
+  /// user-facing message.
   Future<void> addPlayerAccessEntryOffline({
     required BifrostServer server,
     required String storageKey,
     required String value,
   }) async {
-    await _serverStorageService.addPlayerAccessEntryOffline(
+    _requireStopped(server);
+    String entryValue = value.trim();
+    String? uuid;
+    if (storageKey != 'bannedIps') {
+      final ResolvedPlayer player = await _resolvePlayer(server, entryValue);
+      entryValue = player.name;
+      uuid = player.uuid;
+    }
+    await _storage.addPlayerAccessEntryOffline(
       serverPath: server.path,
       storageKey: storageKey,
-      value: value,
+      value: entryValue,
+      uuid: uuid,
     );
     notifyListeners();
+  }
+
+  void _requireStopped(BifrostServer server) {
+    if (!_latest(server).phase.canChangeFiles) {
+      throw const ServerStorageException(
+        'Wait until the server has fully stopped, or use the command while it is running.',
+      );
+    }
+  }
+
+  Future<ResolvedPlayer> _resolvePlayer(BifrostServer server, String name) async {
+    // A UUID this server has already seen wins: it is what the server uses.
+    for (final PlayerRecord record in await readPlayerRecords(server)) {
+      final String? recordUuid = record.uuid?.trim();
+      if (record.name?.trim().toLowerCase() == name.toLowerCase() &&
+          recordUuid != null &&
+          recordUuid.isNotEmpty) {
+        return ResolvedPlayer(
+          name: record.name!.trim(),
+          uuid: PlayerUuidResolver.formatUuid(recordUuid),
+        );
+      }
+    }
+    final Map<String, String> properties = await _storage.readServerProperties(
+      server.path,
+    );
+    final bool onlineMode = properties['online-mode']?.toLowerCase() != 'false';
+    return _uuidResolver.resolve(name, onlineMode: onlineMode);
   }
 
   Future<void> removePlayerAccessEntryOffline({
@@ -763,7 +1103,8 @@ class ServerManagerService extends ChangeNotifier {
     required String storageKey,
     required String value,
   }) async {
-    await _serverStorageService.removePlayerAccessEntryOffline(
+    _requireStopped(server);
+    await _storage.removePlayerAccessEntryOffline(
       serverPath: server.path,
       storageKey: storageKey,
       value: value,
@@ -772,14 +1113,14 @@ class ServerManagerService extends ChangeNotifier {
   }
 
   Future<List<String>> readPlayedPlayers(BifrostServer server) async {
-    final Set<String> players = <String>{
-      ...await _serverStorageService.readPlayedPlayers(server.path),
-      ...await _loadPersistedKnownPlayersFor(server.path),
-    };
-    return players.toList()
-      ..sort((String a, String b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return ServerSession.sortedCaseInsensitive(<String>{
+      ...await _storage.readPlayedPlayers(server.path),
+      ...await _preferences.loadKnownPlayers(server.path),
+    });
   }
 
+  /// Merges players from the server's files, persisted history and the live
+  /// console into one list, de-duplicated by UUID or name.
   Future<List<PlayerRecord>> readPlayerRecords(BifrostServer server) async {
     final Map<String, PlayerRecord> records = <String, PlayerRecord>{};
 
@@ -792,18 +1133,17 @@ class ServerManagerService extends ChangeNotifier {
       records[key] = existing == null ? record : existing.merge(record);
     }
 
-    for (final PlayerRecord record
-        in await _serverStorageService.readPlayerRecords(server.path)) {
+    for (final PlayerRecord record in await _storage.readPlayerRecords(server.path)) {
       addRecord(record);
     }
 
-    for (final String player in await _loadPersistedKnownPlayersFor(server.path)) {
-      final String? uuid = await _loadKnownPlayerUuidFor(server.path, player);
+    for (final String player in await _preferences.loadKnownPlayers(server.path)) {
+      final String? uuid = await _preferences.loadPlayerUuid(server.path, player);
       addRecord(PlayerRecord(name: player, uuid: uuid, source: 'persisted'));
     }
 
     for (final String player in knownPlayersFor(server.path)) {
-      final String? uuid = await _loadKnownPlayerUuidFor(server.path, player);
+      final String? uuid = await _preferences.loadPlayerUuid(server.path, player);
       addRecord(PlayerRecord(name: player, uuid: uuid, source: 'console'));
     }
 
@@ -814,544 +1154,18 @@ class ServerManagerService extends ChangeNotifier {
       );
   }
 
-  Future<bool> isEulaAccepted(BifrostServer server) async {
-    try {
-      return await _serverStorageService.isEulaAccepted(server.path);
-    } on ServerStorageException {
-      return false;
-    } catch (_) {
-      return false;
-    }
-  }
+  // ---------------------------------------------------------- Google Drive
 
-  Future<String?> acceptEula(BifrostServer server) async {
-    try {
-      await _serverStorageService.acceptEula(server.path);
-      return null;
-    } on ServerStorageException catch (error) {
-      _updateServer(server.path, runtimeMessage: error.message);
-      return error.message;
-    }
-  }
+  Future<ActionResult> syncWorldToGoogleDrive(BifrostServer server) =>
+      driveSync.upload(server);
 
-  Future<String?> updateServerProperty({
-    required BifrostServer server,
-    required String key,
-    required String value,
-  }) async {
-    try {
-      await _serverStorageService.updateServerProperty(
-        serverPath: server.path,
-        key: key,
-        value: value,
-      );
-      final String message =
-          'Updated $key=$value. Restart the server to apply it.';
-      _updateServer(server.path, runtimeMessage: message);
-      return message;
-    } on ServerStorageException catch (error) {
-      _updateServer(server.path, runtimeMessage: error.message);
-      return error.message;
-    }
-  }
+  Future<ActionResult> downloadAndSyncWorldFromGoogleDrive(
+    BifrostServer server,
+    String fileId,
+  ) =>
+      driveSync.download(server, fileId);
 
-  Future<String?> updateOnlineMode({
-    required BifrostServer server,
-    required bool enabled,
-  }) async {
-    try {
-      await _serverStorageService.updateServerProperty(
-        serverPath: server.path,
-        key: 'online-mode',
-        value: enabled ? 'true' : 'false',
-      );
-      final String message = enabled
-          ? 'Online authentication enabled. Restart the server to apply it.'
-          : 'Online authentication disabled. Restart the server to apply it.';
-      _updateServer(server.path, runtimeMessage: message);
-      return message;
-    } on ServerStorageException catch (error) {
-      _updateServer(server.path, runtimeMessage: error.message);
-      return error.message;
-    }
-  }
-
-  Future<void> _waitForServerIdle() async {
-    for (var attempt = 0; attempt < 45; attempt++) {
-      final LocalServerStatus status = await _localRuntimeService
-          .getServerStatus();
-      if (!status.isBusy) {
-        return;
-      }
-      await Future<void>.delayed(const Duration(seconds: 2));
-    }
-
-    throw const LocalRuntimeServiceException(
-      'Timed out waiting for the server to stop.',
-    );
-  }
-
-  int _runtimeMajorForServer(BifrostServer server) {
-    final String serverType = server.type.toLowerCase();
-    final _MinecraftVersionParts versionParts = _minecraftVersionParts(
-      server.version,
-    );
-    if (serverType == 'paper' &&
-        versionParts.featureVersion == 26 &&
-        versionParts.minorVersion < 1) {
-      return 21;
-    }
-    if (serverType == 'paper' && versionParts.featureVersion < 26) {
-      return 21;
-    }
-    return _runtimeMajorForFeatureVersion(versionParts.featureVersion);
-  }
-
-  static final RegExp _digitPattern = RegExp(r'\d+');
-
-  _MinecraftVersionParts _minecraftVersionParts(String version) {
-    final List<int> parts = _digitPattern
-        .allMatches(version)
-        .map((RegExpMatch match) => int.tryParse(match.group(0) ?? '') ?? 0)
-        .where((int value) => value > 0)
-        .toList();
-    if (parts.isEmpty) {
-      return const _MinecraftVersionParts(featureVersion: 20, minorVersion: 0);
-    }
-
-    if (parts.first == 1 && parts.length > 1) {
-      return _MinecraftVersionParts(
-        featureVersion: parts[1],
-        minorVersion: parts.length > 2 ? parts[2] : 0,
-      );
-    }
-
-    return _MinecraftVersionParts(
-      featureVersion: parts.first,
-      minorVersion: parts.length > 1 ? parts[1] : 0,
-    );
-  }
-
-  int _runtimeMajorForFeatureVersion(int minecraftFeatureVersion) {
-    if (minecraftFeatureVersion >= 26) {
-      return 25;
-    }
-    if (minecraftFeatureVersion >= 20) {
-      return 21;
-    }
-    if (minecraftFeatureVersion >= 18) {
-      return 17;
-    }
-    return 8;
-  }
-
-  void _startServerStatusPolling({required BifrostServer server}) {
-    _serverStatusPollTimer?.cancel();
-    _serverStatusPollTimer = Timer.periodic(const Duration(seconds: 2), (
-      Timer timer,
-    ) async {
-      try {
-        final LocalServerStatus status = await _localRuntimeService
-            .getServerStatus();
-        final String? activeServerPath = status.activeServerPath;
-        final String? targetServerPath =
-            _servers.any(
-              (BifrostServer server) => server.path == activeServerPath,
-            )
-            ? activeServerPath
-            : server.path;
-        if (targetServerPath != null) {
-          _applyServerStatus(serverPath: targetServerPath, status: status);
-          if (status.state == 'running') {
-            final Set<String>? onlinePlayers = _onlinePlayersByServerPath[targetServerPath];
-            if (onlinePlayers != null && onlinePlayers.isNotEmpty) {
-              final int newPlaytime = (_playtimeSecondsByServerPath[targetServerPath] ?? 0) + 2;
-              _playtimeSecondsByServerPath[targetServerPath] = newPlaytime;
-              notifyListeners();
-
-              if (newPlaytime >= 300) {
-                _playtimeSecondsByServerPath[targetServerPath] = 0;
-                final SharedPreferences prefs = await SharedPreferences.getInstance();
-                final bool autoSyncEnabled = prefs.getBool('gdrive_autosync_$targetServerPath') ?? false;
-                final GoogleDriveUser? user = GoogleDriveSyncService.instance.currentUser;
-                if (autoSyncEnabled && user != null) {
-                  final BifrostServer? targetServer = serverByPath(targetServerPath);
-                  if (targetServer != null) {
-                    syncWorldToGoogleDrive(targetServer);
-                  }
-                }
-              }
-            }
-          }
-        }
-
-        if (!status.isBusy) {
-          timer.cancel();
-        }
-      } catch (_) {
-        timer.cancel();
-      }
-    });
-  }
-
-  void _applyServerStatus({
-    required String serverPath,
-    required LocalServerStatus status,
-    String? fallbackMessage,
-  }) {
-    final String statusLabel = switch (status.state) {
-      'starting' => 'Starting',
-      'running' => 'Running',
-      'stopping' => 'Stopping',
-      'stopped' => 'Stopped',
-      'error' => 'Error',
-      _ => 'Offline',
-    };
-
-    final String consoleLabel = switch (status.state) {
-      'starting' => 'Bootstrapping',
-      'running' => 'Live',
-      'stopping' => 'Stopping',
-      'stopped' => 'Stopped',
-      'error' => 'Crashed',
-      _ => 'Ready',
-    };
-
-    _updateServer(
-      serverPath,
-      status: statusLabel,
-      consoleLabel: consoleLabel,
-      runtimeMessage: status.lastMessage ?? fallbackMessage,
-      isBusy: status.isBusy,
-    );
-    _serverMemoryUsageMb[serverPath] = status.memoryUsageMb;
-    if (status.consoleOutput.trim().isNotEmpty) {
-      _consoleOutputByServerPath[serverPath] = _capConsoleOutput(
-        status.consoleOutput,
-      );
-      _rememberPlayersFromConsole(serverPath, status.consoleOutput);
-      _updateOnlinePlayersFromConsole(serverPath, status.consoleOutput);
-    }
-  }
-
-  void _updateOnlinePlayersFromConsole(String serverPath, String consoleOutput) {
-    final Set<String> online = _onlinePlayersByServerPath.putIfAbsent(
-      serverPath,
-      () => <String>{},
-    );
-
-    final Set<String> previousOnline = Set<String>.from(online);
-
-    final RegExp joinPattern = RegExp(
-      r'(?:\]:\s+|\]\s+|^)([A-Za-z0-9_\.\*\-\s]{3,24})\s+joined the game\b',
-      caseSensitive: false,
-    );
-    final RegExp leavePattern = RegExp(
-      r'(?:\]:\s+|\]\s+|^)([A-Za-z0-9_\.\*\-\s]{3,24})\s+left the game\b',
-      caseSensitive: false,
-    );
-
-    for (final String line in consoleOutput.split('\n')) {
-      final String cleanLine = line.replaceAll(_ansiEscapePattern, '').replaceAll('\r', '');
-      final RegExpMatch? joinMatch = joinPattern.firstMatch(cleanLine);
-      if (joinMatch != null) {
-        final String? player = joinMatch.group(1);
-        if (player != null && player.trim().isNotEmpty) {
-          online.add(player.trim());
-        }
-      }
-      final RegExpMatch? leaveMatch = leavePattern.firstMatch(cleanLine);
-      if (leaveMatch != null) {
-        final String? player = leaveMatch.group(1);
-        if (player != null && player.trim().isNotEmpty) {
-          online.remove(player.trim());
-        }
-      }
-    }
-
-    if (online.length != previousOnline.length ||
-        !online.containsAll(previousOnline)) {
-      notifyListeners();
-    }
-  }
-
-
-  static const int _maxConsoleLines = 500;
-
-  String _capConsoleOutput(String consoleOutput) {
-    final List<String> lines = consoleOutput.split('\n');
-    if (lines.length <= _maxConsoleLines) {
-      return consoleOutput;
-    }
-    return lines.sublist(lines.length - _maxConsoleLines).join('\n');
-  }
-
-  static final List<RegExp> _playerPatterns = <RegExp>[
-    RegExp(
-      r'(?:\]:\s+|\]\s+|^)([A-Za-z0-9_\.\*\-\s]{3,24})\s+joined the game\b',
-      caseSensitive: false,
-    ),
-    RegExp(
-      r'(?:\]:\s+|\]\s+|^)([A-Za-z0-9_\.\*\-\s]{3,24})\s+left the game\b',
-      caseSensitive: false,
-    ),
-    RegExp(
-      r'\bUUID of player ([A-Za-z0-9_\.\*\-]{3,24})\b',
-      caseSensitive: false,
-    ),
-  ];
-  static final RegExp _playerUuidPattern = RegExp(
-    r'\bUUID of player ([A-Za-z0-9_\.\*\-]{3,24}) is ([0-9a-fA-F-]{32,36})\b',
-    caseSensitive: false,
-  );
-
-  void _rememberPlayersFromConsole(String serverPath, String consoleOutput) {
-    final Set<String> players = _knownPlayersByServerPath.putIfAbsent(
-      serverPath,
-      () => <String>{},
-    );
-
-    final Set<String> previousPlayers = Set<String>.from(players);
-
-    for (final String line in consoleOutput.split('\n')) {
-      final String cleanLine = line.replaceAll(_ansiEscapePattern, '').replaceAll('\r', '');
-      final RegExpMatch? uuidMatch = _playerUuidPattern.firstMatch(cleanLine);
-      if (uuidMatch != null) {
-        final String? player = uuidMatch.group(1);
-        final String? uuid = uuidMatch.group(2);
-        if (player != null &&
-            player.trim().isNotEmpty &&
-            uuid != null &&
-            uuid.trim().isNotEmpty) {
-          players.add(player.trim());
-          unawaited(_saveKnownPlayerUuidFor(serverPath, player, uuid));
-        }
-      }
-      for (final RegExp pattern in _playerPatterns) {
-        final String? player = pattern.firstMatch(cleanLine)?.group(1);
-        if (player != null && player.trim().isNotEmpty) {
-          players.add(player.trim());
-          break;
-        }
-      }
-    }
-
-    if (players.length != previousPlayers.length ||
-        !players.containsAll(previousPlayers)) {
-      unawaited(_saveKnownPlayersFor(serverPath));
-      notifyListeners();
-    }
-  }
-
-  void _updateServer(
-    String serverPath, {
-    String? status,
-    String? consoleLabel,
-    String? runtimeMessage,
-    bool? isBusy,
-  }) {
-    final int index = _servers.indexWhere(
-      (BifrostServer server) => server.path == serverPath,
-    );
-    if (index == -1) {
-      return;
-    }
-
-    final String oldStatus = _servers[index].status;
-
-    _servers[index] = _servers[index].copyWith(
-      status: status,
-      consoleLabel: consoleLabel,
-      runtimeMessage: runtimeMessage,
-      isBusy: isBusy,
-    );
-    if (_lastStartedServerPath == serverPath) {
-      _updateNativeNotification(_servers[index]);
-    }
-    notifyListeners();
-
-    if (status != null && status != oldStatus) {
-      _handleDiscordStatusTransition(_servers[index], oldStatus, status);
-    }
-  }
-
-  Future<String?> syncWorldToGoogleDrive(BifrostServer server) async {
-    if (_isSyncing) {
-      return 'Sync already in progress.';
-    }
-
-    _isSyncing = true;
-    notifyListeners();
-
-    File? zipFile;
-    try {
-      final String worldPath = await resolveWorldDirectoryPath(server);
-      final Directory worldDir = Directory(worldPath);
-      if (!await worldDir.exists()) {
-        throw Exception('World directory does not exist. Please start the server at least once to generate the world before syncing to Google Drive.');
-      }
-
-      final Directory cacheDir = await getTemporaryDirectory();
-      zipFile = File('${cacheDir.path}/${GoogleDriveSyncService.syncZipNameFor(server.name)}');
-
-      if (server.isOnline) {
-        await sendServerCommand(server: server, command: 'save-all flush');
-        await Future<void>.delayed(const Duration(seconds: 3));
-        await sendServerCommand(server: server, command: 'save-off');
-      }
-
-      await ZipUtility.zipDirectory(worldDir, zipFile);
-
-      if (server.isOnline) {
-        await sendServerCommand(server: server, command: 'save-on');
-      }
-
-      final SharedPreferences prefs = await SharedPreferences.getInstance();
-      final String? existingFileId = prefs.getString('gdrive_file_id_${server.path}');
-
-      final String fileId = await GoogleDriveSyncService.instance.uploadWorldSyncFile(
-        serverName: server.name,
-        zipFile: zipFile,
-        localWorldPath: worldPath,
-        version: server.version,
-        type: server.type,
-        memoryLabel: server.memoryLabel,
-        existingFileId: existingFileId,
-      );
-
-      final DateTime now = DateTime.now();
-      _lastSyncTimeByServerPath[server.path] = now;
-      await prefs.setString('gdrive_last_sync_${server.path}', now.toIso8601String());
-      await prefs.setString('gdrive_file_id_${server.path}', fileId);
-      final bool wasReceived = prefs.getBool('gdrive_is_received_${server.path}') ?? false;
-      await prefs.setBool('gdrive_is_received_${server.path}', wasReceived);
-      if (!wasReceived) {
-        final currentUserEmail = GoogleDriveSyncService.instance.currentUser?.email;
-        if (currentUserEmail != null) {
-          await prefs.setString('gdrive_owner_email_${server.path}', currentUserEmail);
-        }
-      }
-
-      final String successMsg = 'Successfully backed up world to Google Drive! File ID: $fileId';
-      _triggerSyncNotification(server, successMsg);
-      return successMsg;
-    } catch (e) {
-      if (server.isOnline) {
-        await sendServerCommand(server: server, command: 'save-on');
-      }
-      final msg = e.toString().startsWith('Exception: ')
-          ? e.toString().substring('Exception: '.length)
-          : e.toString();
-      final String errorMsg = 'Failed to sync to Google Drive: $msg';
-      _triggerSyncNotification(server, errorMsg);
-      return errorMsg;
-    } finally {
-      if (zipFile != null && zipFile.existsSync()) {
-        try {
-          zipFile.deleteSync();
-        } catch (e) {
-          debugPrint('Failed to delete temporary sync zip file: $e');
-        }
-      }
-      _isSyncing = false;
-      notifyListeners();
-    }
-  }
-
-  Future<String?> downloadAndSyncWorldFromGoogleDrive(BifrostServer server, String fileId) async {
-    if (_isSyncing) {
-      return 'Sync already in progress.';
-    }
-
-    _isSyncing = true;
-    notifyListeners();
-
-    File? zipFile;
-    try {
-      if (server.isOnline || server.isBusy) {
-        await stopServer(server);
-        int waitAttempts = 0;
-        while (server.isOnline && waitAttempts < 10) {
-          await Future<void>.delayed(const Duration(seconds: 1));
-          waitAttempts++;
-        }
-        if (server.isOnline) {
-          throw Exception('Could not stop server automatically. Please stop the server manually before syncing.');
-        }
-      }
-
-      final Directory cacheDir = await getTemporaryDirectory();
-      zipFile = File('${cacheDir.path}/download_${GoogleDriveSyncService.syncZipNameFor(server.name)}');
-
-      await GoogleDriveSyncService.instance.downloadWorldSyncFile(
-        fileId: fileId,
-        destinationFile: zipFile,
-      );
-
-      final String worldPath = await resolveWorldDirectoryPath(server);
-      final Directory worldDir = Directory(worldPath);
-
-      if (await worldDir.exists()) {
-        try {
-          await exportWorldBackup(server);
-        } catch (e) {
-          debugPrint('Pre-sync world backup failed, proceeding with sync: $e');
-        }
-        await worldDir.delete(recursive: true);
-      }
-
-      await ZipUtility.unzipFile(zipFile, worldDir);
-
-      final String? ownerEmail = await GoogleDriveSyncService.instance.getFileOwnerEmail(fileId);
-      final currentUserEmail = GoogleDriveSyncService.instance.currentUser?.email;
-      final bool isReceived = ownerEmail != null &&
-          currentUserEmail != null &&
-          ownerEmail.toLowerCase() != currentUserEmail.toLowerCase();
-
-      final DateTime now = DateTime.now();
-      _lastSyncTimeByServerPath[server.path] = now;
-      final SharedPreferences prefs = await SharedPreferences.getInstance();
-      await prefs.setString('gdrive_last_sync_${server.path}', now.toIso8601String());
-      await prefs.setString('gdrive_file_id_${server.path}', fileId);
-      await prefs.setBool('gdrive_is_received_${server.path}', isReceived);
-      if (ownerEmail != null) {
-        await prefs.setString('gdrive_owner_email_${server.path}', ownerEmail);
-      }
-
-      final String successMsg = 'Successfully downloaded and synced world from Google Drive!';
-      _triggerSyncNotification(server, successMsg);
-      return successMsg;
-    } catch (e) {
-      final String errorMsg = 'Failed to download and sync: ${e.toString()}';
-      _triggerSyncNotification(server, errorMsg);
-      return errorMsg;
-    } finally {
-      if (zipFile != null && zipFile.existsSync()) {
-        try {
-          zipFile.deleteSync();
-        } catch (e) {
-          debugPrint('Failed to delete temporary sync zip file: $e');
-        }
-      }
-      _isSyncing = false;
-      notifyListeners();
-    }
-  }
-
-  bool serverExistsWithName(String name) {
-    return _servers.any((s) => s.name.toLowerCase() == name.toLowerCase());
-  }
-
-  String generateUniqueServerName(String baseName) {
-    if (!serverExistsWithName(baseName)) return baseName;
-    int suffix = 2;
-    while (serverExistsWithName('$baseName ($suffix)')) {
-      suffix++;
-    }
-    return '$baseName ($suffix)';
-  }
-
-  Future<String?> createAndSyncServerFromSharedFile({
+  Future<ActionResult> createAndSyncServerFromSharedFile({
     required String name,
     required String version,
     required String type,
@@ -1359,175 +1173,44 @@ class ServerManagerService extends ChangeNotifier {
     required String fileId,
   }) async {
     final String uniqueName = generateUniqueServerName(name);
-    final AddServerResult addServerResult = AddServerResult(
-      name: uniqueName,
-      version: version,
-      serverType: type,
-      memoryLabel: memoryLabel,
+    final ActionResult createResult = await createServer(
+      AddServerResult(
+        name: uniqueName,
+        version: version,
+        serverType: type,
+        memoryLabel: memoryLabel,
+      ),
     );
-
-    final String? createResult = await createServer(addServerResult);
-    if (createResult == null || createResult.contains('cancelled') || createResult.toLowerCase().contains('failed')) {
+    if (createResult is ActionFailure) {
       return createResult;
     }
 
-    BifrostServer? newServer;
-    for (final BifrostServer s in _servers) {
-      if (s.name == uniqueName) {
-        newServer = s;
-        break;
-      }
-    }
+    final BifrostServer? newServer = _servers
+        .where((BifrostServer s) => s.name == uniqueName)
+        .firstOrNull;
     if (newServer == null) {
-      return 'Failed to locate the newly created server.';
+      return const ActionFailure('Failed to locate the newly created server.');
     }
-
-    final String? syncResult = await downloadAndSyncWorldFromGoogleDrive(newServer, fileId);
-    return syncResult;
+    return downloadAndSyncWorldFromGoogleDrive(newServer, fileId);
   }
 
+  // ------------------------------------------------------------ housekeeping
+
+  @visibleForTesting
   void resetForTesting() {
+    _monitor.reset();
     _servers.clear();
-    _consoleOutputByServerPath.clear();
-    _knownPlayersByServerPath.clear();
-    _onlinePlayersByServerPath.clear();
-    _playtimeSecondsByServerPath.clear();
-    _lastSyncTimeByServerPath.clear();
+    _sessions.clear();
     isLoadingServers = true;
+    loadErrorMessage = null;
     _lastStartedServerPath = null;
-    isCreatingServer = false;
-    _isCreateCancelled = false;
-    activeDownloadServerName = null;
-    activeDownloadFileName = null;
-    downloadedBytes = 0;
-    totalDownloadBytes = null;
+    _creator.reset();
     lastErrorMessage = null;
-  }
-
-  Future<String?> _resolveServerAddress() async {
-    try {
-      final List<NetworkInterface> interfaces = await NetworkInterface.list(
-        includeLoopback: false,
-        type: InternetAddressType.IPv4,
-      );
-      final List<String> candidates = <String>[
-        for (final NetworkInterface networkInterface in interfaces)
-          for (final InternetAddress address in networkInterface.addresses)
-            if (_isUsableLanAddress(address.address)) address.address,
-      ];
-
-      if (candidates.isEmpty) {
-        return null;
-      }
-
-      final String ip = candidates.firstWhere(
-        (String address) => address.startsWith('192.168.'),
-        orElse: () => candidates.first,
-      );
-      return '$ip:25565';
-    } catch (_) {
-      return null;
-    }
-  }
-
-  bool _isUsableLanAddress(String address) {
-    return !address.startsWith('127.') &&
-        !address.startsWith('169.254.') &&
-        !address.startsWith('0.');
-  }
-
-  Future<void> _handleDiscordStatusTransition(
-    BifrostServer server,
-    String oldStatus,
-    String newStatus,
-  ) async {
-    try {
-      final SharedPreferences prefs = await SharedPreferences.getInstance();
-      final String path = server.path;
-      final ServerDiscordSettings settings =
-          await const SettingsRepository().loadServerDiscordSettings(server.path);
-      if (!settings.enabled || settings.webhookUrl.trim().isEmpty) {
-        return;
-      }
-
-      final String webhookUrl = settings.webhookUrl;
-      final String creatorName = settings.creatorName;
-      final int embedColor = AppColors.getThemeColorValue(AppSettings.themeNotifier.value);
-
-      if (newStatus == 'Running') {
-        if (settings.notifyOnStart) {
-          final String? address = await _resolveServerAddress();
-          await const DiscordWebhookService().sendServerStartedNotification(
-            webhookUrl: webhookUrl,
-            serverName: server.name,
-            creatorName: creatorName,
-            version: server.version,
-            type: server.type,
-            address: address,
-            themeColor: embedColor,
-          );
-        }
-      } else if (newStatus == 'Stopped' || newStatus == 'Offline') {
-        if (oldStatus == 'Running' || oldStatus == 'Stopping') {
-          if (settings.notifyOnStop) {
-            await const DiscordWebhookService().sendServerStoppedNotification(
-              webhookUrl: webhookUrl,
-              serverName: server.name,
-              creatorName: creatorName,
-              themeColor: embedColor,
-            );
-          }
-        }
-      }
-    } catch (e) {
-      debugPrint('Failed to send Discord lifecycle notification: $e');
-    }
-  }
-
-  Future<void> _triggerSyncNotification(
-    BifrostServer server,
-    String statusMessage,
-  ) async {
-    try {
-      final ServerDiscordSettings settings =
-          await const SettingsRepository().loadServerDiscordSettings(server.path);
-      if (!settings.enabled || settings.webhookUrl.trim().isEmpty || !settings.notifyOnSync) {
-        return;
-      }
-
-      final int embedColor = AppColors.getThemeColorValue(AppSettings.themeNotifier.value);
-
-      await const DiscordWebhookService().sendWorldSyncedNotification(
-        webhookUrl: settings.webhookUrl,
-        serverName: server.name,
-        creatorName: settings.creatorName,
-        statusMessage: statusMessage,
-        themeColor: embedColor,
-      );
-    } catch (e) {
-      debugPrint('Failed to send Discord sync notification: $e');
-    }
   }
 
   @override
   void dispose() {
-    _serverStatusPollTimer?.cancel();
+    _stopMonitoring();
     super.dispose();
   }
-}
-
-class _MinecraftVersionParts {
-  const _MinecraftVersionParts({
-    required this.featureVersion,
-    required this.minorVersion,
-  });
-
-  final int featureVersion;
-  final int minorVersion;
-}
-
-class ServerCreateCancelledException implements Exception {
-  const ServerCreateCancelledException();
-  @override
-  String toString() => 'ServerCreateCancelledException: The server creation was cancelled by the user.';
 }

@@ -1,3 +1,4 @@
+import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/material.dart';
 import 'package:bifrost/Components/server_navigation_drawer.dart';
 import 'package:bifrost/Components/theme.dart';
@@ -15,6 +16,7 @@ void main() async {
   final SettingsRepository settingsRepo = const SettingsRepository();
   AppSettings.disableAnimations = await settingsRepo.loadDisableAnimations();
   AppSettings.themeNotifier.value = await settingsRepo.loadAppTheme();
+  AppSettings.themeModeNotifier.value = await settingsRepo.loadThemeMode();
   runApp(const BifrostApp());
 }
 
@@ -23,14 +25,37 @@ class BifrostApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<String>(
-      valueListenable: AppSettings.themeNotifier,
-      builder: (BuildContext context, String currentTheme, Widget? child) {
-        return MaterialApp(
+    // Rebuild when the theme or light/dark mode changes, and pick up the
+    // wallpaper colours for the Material You theme (Android 12+).
+    return DynamicColorBuilder(
+      builder: (ColorScheme? lightDynamic, ColorScheme? darkDynamic) {
+        return ListenableBuilder(
+          listenable: Listenable.merge(<Listenable>[
+            AppSettings.themeNotifier,
+            AppSettings.themeModeNotifier,
+          ]),
+          builder: (BuildContext context, Widget? child) {
+            final String currentTheme = AppSettings.themeNotifier.value;
+            return MaterialApp(
           title: 'Bifrost',
           debugShowCheckedModeBanner: false,
-          themeMode: ThemeMode.dark,
-          darkTheme: AppTheme.buildTheme(currentTheme),
+          themeMode: AppTheme.themeModeFrom(AppSettings.themeModeNotifier.value),
+          theme: AppTheme.buildTheme(
+            currentTheme,
+            brightness: Brightness.light,
+            dynamicScheme: lightDynamic,
+          ),
+          darkTheme: AppTheme.buildTheme(
+            currentTheme,
+            dynamicScheme: darkDynamic,
+          ),
+          // Mirror the system "Remove animations" setting into AppSettings,
+          // which every animated widget checks.
+          builder: (BuildContext context, Widget? child) {
+            AppSettings.systemDisabledAnimations =
+                MediaQuery.disableAnimationsOf(context);
+            return child ?? const SizedBox.shrink();
+          },
           home: const HomePage(),
           onGenerateRoute: (RouteSettings settings) {
             final String? serverPath = settings.arguments as String?;
@@ -64,6 +89,8 @@ class BifrostApp extends StatelessWidget {
             return MaterialPageRoute<void>(
               settings: settings,
               builder: (BuildContext context) => page,
+            );
+          },
             );
           },
         );

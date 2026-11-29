@@ -1,14 +1,21 @@
+import 'package:bifrost/Components/readable_width.dart';
+import 'package:bifrost/Components/action_result_snack_bar.dart';
+import 'package:bifrost/Models/action_result.dart';
 import 'dart:convert';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:bifrost/Services/device_service.dart';
 import 'package:bifrost/Models/bifrost_server.dart';
-import 'package:bifrost/Models/google_drive_user.dart';
+import 'package:bifrost/Services/Server/server_preferences.dart';
+import 'package:bifrost/Utils/error_text.dart';
 import 'package:bifrost/Services/server_manager_service.dart';
 import 'package:bifrost/Services/google_drive_sync_service.dart';
 
 import 'package:googleapis/drive/v3.dart' as drive;
-import 'package:shared_preferences/shared_preferences.dart';
+
+part 'google_drive_sync_page/account_card.dart';
+part 'google_drive_sync_page/sync_controls_card.dart';
+part 'google_drive_sync_page/share_card.dart';
+part 'google_drive_sync_page/friends_worlds_card.dart';
 
 class GoogleDriveSyncPage extends StatefulWidget {
   const GoogleDriveSyncPage({
@@ -27,6 +34,7 @@ class GoogleDriveSyncPage extends StatefulWidget {
 class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
   final GoogleDriveSyncService _driveService = GoogleDriveSyncService.instance;
   final TextEditingController _emailController = TextEditingController();
+  bool _shareCanEdit = true;
 
   bool _isAutoSyncEnabled = false;
   bool _isLoadingDriveFiles = false;
@@ -97,17 +105,19 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
   }
 
   Future<void> _loadSettings() async {
-    if (widget.serverPath == null) return;
-    final prefs = await SharedPreferences.getInstance();
+    final String? serverPath = widget.serverPath;
+    if (serverPath == null) return;
+    final bool enabled = await const ServerPreferences().isAutoSyncEnabled(serverPath);
+    if (!mounted) return;
     setState(() {
-      _isAutoSyncEnabled = prefs.getBool('gdrive_autosync_${widget.serverPath}') ?? false;
+      _isAutoSyncEnabled = enabled;
     });
   }
 
   Future<void> _toggleAutoSync(bool value) async {
-    if (widget.serverPath == null) return;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('gdrive_autosync_${widget.serverPath}', value);
+    final String? serverPath = widget.serverPath;
+    if (serverPath == null) return;
+    await const ServerPreferences().setAutoSyncEnabled(serverPath, value);
     if (!mounted) return;
     setState(() {
       _isAutoSyncEnabled = value;
@@ -192,6 +202,7 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
 
   Future<void> _signOut() async {
     await _driveService.signOut();
+    if (!mounted) return;
     setState(() {
       _sharedWorlds = <drive.File>[];
       _currentPermissions = <drive.Permission>[];
@@ -203,14 +214,12 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
     setState(() {
       _isPerformingAction = true;
     });
-    final result = await widget.serverManager.syncWorldToGoogleDrive(server);
+    final ActionResult result = await widget.serverManager.syncWorldToGoogleDrive(server);
     if (!mounted) return;
     setState(() {
       _isPerformingAction = false;
     });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(result ?? 'Sync completed.')),
-    );
+    showActionResult(context, result);
     _loadDriveData();
   }
 
@@ -224,7 +233,11 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
     });
 
     try {
-      await _driveService.shareWorldFile(fileId: fileId, friendEmail: email);
+      await _driveService.shareWorldFile(
+        fileId: fileId,
+        friendEmail: email,
+        canEdit: _shareCanEdit,
+      );
       if (!mounted) return;
       _emailController.clear();
       ScaffoldMessenger.of(context).showSnackBar(
@@ -234,7 +247,7 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to share: $e')),
+        SnackBar(content: Text('Failed to share: ${describeError(e)}')),
       );
     } finally {
       if (mounted) {
@@ -316,15 +329,14 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
       _isPerformingAction = true;
     });
 
-    final result = await widget.serverManager.downloadAndSyncWorldFromGoogleDrive(server, file.id!);
+    final ActionResult result =
+        await widget.serverManager.downloadAndSyncWorldFromGoogleDrive(server, file.id!);
 
     if (!mounted) return;
     setState(() {
       _isPerformingAction = false;
     });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(result ?? 'Sync completed.')),
-    );
+    showActionResult(context, result);
     _loadDriveData();
   }
 
@@ -509,7 +521,7 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
 
     final chosenMemoryLabel = _formatRamLabel(chosenRamMb);
 
-    final result = await widget.serverManager.createAndSyncServerFromSharedFile(
+    final ActionResult result = await widget.serverManager.createAndSyncServerFromSharedFile(
       name: serverName,
       version: version,
       type: type,
@@ -521,9 +533,7 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
     setState(() {
       _isPerformingAction = false;
     });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(result ?? 'Setup completed.')),
-    );
+    showActionResult(context, result);
     _loadDriveData();
   }
 
@@ -536,7 +546,7 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
     if (widget.serverPath != null && server == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Google Drive Sync')),
-        body: const Center(child: Text('Server no longer exists.')),
+        body: ReadableWidth(child: const Center(child: Text('Server no longer exists.'))),
       );
     }
 
@@ -565,7 +575,7 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
             ),
         ],
       ),
-      body: _isCheckingAuth
+      body: ReadableWidth(child: _isCheckingAuth
           ? const Center(child: CircularProgressIndicator())
           : ListView(
               padding: const EdgeInsets.all(16),
@@ -609,6 +619,8 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
             if (server != null && _currentFileId != null) ...[
               _ShareSectionCard(
                 emailController: _emailController,
+                canEdit: _shareCanEdit,
+                onCanEditChanged: (bool value) => setState(() => _shareCanEdit = value),
                 isSharing: _isSharing,
                 isRevoking: _isRevoking,
                 permissions: _currentPermissions,
@@ -650,488 +662,7 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
             ),
           ],
         ],
-      ),
-    );
-  }
-}
-
-class _AccountConnectionCard extends StatelessWidget {
-  const _AccountConnectionCard({
-    required this.user,
-    required this.onSignIn,
-    required this.onSignOut,
-  });
-
-  final GoogleDriveUser? user;
-  final VoidCallback onSignIn;
-  final VoidCallback onSignOut;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-
-    return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(24),
-        side: BorderSide(color: colors.outlineVariant),
-      ),
-      color: colors.surfaceContainerLow,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
-            if (user == null) ...[
-              CircleAvatar(
-                radius: 36,
-                backgroundColor: colors.primaryContainer,
-                child: Icon(Icons.cloud_queue_rounded, size: 40, color: colors.onPrimaryContainer),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Connect Google Drive',
-                style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Sign in with Google to enable automatic cloud backups and play co-op worlds with friends.',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
-              ),
-              const SizedBox(height: 20),
-              FilledButton.icon(
-                onPressed: onSignIn,
-                icon: const Icon(Icons.login_rounded),
-                label: const Text('Sign in with Google'),
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                ),
-              ),
-            ] else ...[
-              Row(
-                children: [
-                  CircleAvatar(
-                    radius: 30,
-                    backgroundImage: user!.photoUrl != null ? NetworkImage(user!.photoUrl!) : null,
-                    child: user!.photoUrl == null
-                        ? const Icon(Icons.person_rounded, size: 30)
-                        : null,
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          user!.displayName ?? 'Google User',
-                          style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          user!.email,
-                          style: theme.textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: onSignOut,
-                    icon: const Icon(Icons.logout_rounded),
-                    color: colors.error,
-                    tooltip: 'Disconnect Account',
-                  ),
-                ],
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SyncControlsCard extends StatelessWidget {
-  const _SyncControlsCard({
-    required this.server,
-    required this.isAutoSyncEnabled,
-    required this.isSyncing,
-    required this.playtimeText,
-    required this.lastSyncText,
-    required this.onToggleAutoSync,
-    required this.onSyncNow,
-  });
-
-  final BifrostServer server;
-  final bool isAutoSyncEnabled;
-  final bool isSyncing;
-  final String playtimeText;
-  final String lastSyncText;
-  final ValueChanged<bool> onToggleAutoSync;
-  final VoidCallback onSyncNow;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-
-    return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(24),
-        side: BorderSide(color: colors.outlineVariant),
-      ),
-      color: colors.surfaceContainerLow,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Sync Status',
-              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w900),
-            ),
-            const SizedBox(height: 16),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Auto-Sync World', style: TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: const Text('Sync world back to Drive after 5 minutes of play'),
-              value: isAutoSyncEnabled,
-              onChanged: onToggleAutoSync,
-            ),
-            const Divider(height: 24),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text('Active Playtime Tracker', style: TextStyle(fontWeight: FontWeight.w500)),
-                Text(
-                  playtimeText,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: colors.primary,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text('Last Synced', style: TextStyle(fontWeight: FontWeight.w500)),
-                Text(
-                  lastSyncText,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: isSyncing ? null : onSyncNow,
-                icon: isSyncing
-                    ? SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: colors.onPrimary),
-                      )
-                    : const Icon(Icons.cloud_upload_rounded),
-                label: Text(isSyncing ? 'Syncing...' : 'Sync Now'),
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ShareSectionCard extends StatelessWidget {
-  const _ShareSectionCard({
-    required this.emailController,
-    required this.isSharing,
-    required this.isRevoking,
-    required this.permissions,
-    required this.onShare,
-    required this.onRevoke,
-  });
-
-  final TextEditingController emailController;
-  final bool isSharing;
-  final bool isRevoking;
-  final List<drive.Permission> permissions;
-  final VoidCallback onShare;
-  final Function(String permissionId, String email) onRevoke;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-
-    return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(24),
-        side: BorderSide(color: colors.outlineVariant),
-      ),
-      color: colors.surfaceContainerLow,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Share World with Friends',
-              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w900),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Give your friends access to this world file so they can sync and continue the game on their device.',
-              style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: emailController,
-                    decoration: InputDecoration(
-                      hintText: "Friend's Gmail address",
-                      filled: true,
-                      fillColor: colors.surfaceContainerHigh,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide.none,
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    ),
-                    keyboardType: TextInputType.emailAddress,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                IconButton.filled(
-                  onPressed: isSharing ? null : onShare,
-                  icon: isSharing
-                      ? SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: colors.onPrimary),
-                        )
-                      : const Icon(Icons.person_add_alt_1_rounded),
-                  style: IconButton.styleFrom(
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                    padding: const EdgeInsets.all(12),
-                  ),
-                ),
-              ],
-            ),
-            if (permissions.isNotEmpty) ...[
-              const Divider(height: 24),
-              Text(
-                'Shared With',
-                style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.bold, color: colors.primary),
-              ),
-              const SizedBox(height: 8),
-              ListView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: permissions.length,
-                itemBuilder: (context, index) {
-                  final perm = permissions[index];
-                  final email = perm.emailAddress ?? 'Unknown Email';
-                  return ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    leading: const Icon(Icons.person_outline_rounded),
-                    title: Text(perm.displayName ?? email, style: const TextStyle(fontWeight: FontWeight.w500)),
-                    subtitle: Text(email),
-                    trailing: isRevoking
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : IconButton(
-                            onPressed: () => onRevoke(perm.id!, email),
-                            icon: const Icon(Icons.remove_circle_outline_rounded),
-                            color: colors.error,
-                            tooltip: 'Revoke Access',
-                          ),
-                  );
-                },
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _FriendsWorldsCard extends StatelessWidget {
-  const _FriendsWorldsCard({
-    required this.sharedFiles,
-    required this.isBusy,
-    required this.onImport,
-    required this.cleanName,
-    required this.formatDateTime,
-    required this.isGlobal,
-    this.server,
-  });
-
-  final List<drive.File> sharedFiles;
-  final bool isBusy;
-  final Function(drive.File file) onImport;
-  final String Function(String name) cleanName;
-  final String Function(DateTime? date) formatDateTime;
-  final bool isGlobal;
-  final BifrostServer? server;
-
-  Map<String, String>? _parseBifrostMetadata(String? description) {
-    if (description == null) return null;
-    final marker = 'BifrostMetadata:';
-    final index = description.indexOf(marker);
-    if (index == -1) return null;
-    try {
-      final jsonStr = description.substring(index + marker.length).trim();
-      final Map<String, dynamic> decoded = Map<String, dynamic>.from(jsonDecode(jsonStr));
-      return decoded.map((key, value) => MapEntry(key, value.toString()));
-    } catch (e) {
-      debugPrint('Error parsing BifrostMetadata: $e');
-      return null;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-
-    return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(24),
-        side: BorderSide(color: colors.outlineVariant),
-      ),
-      color: colors.surfaceContainerLow,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Shared Worlds from Friends',
-              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w900),
-            ),
-            const SizedBox(height: 12),
-            if (sharedFiles.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 20),
-                child: Center(
-                  child: Column(
-                    children: [
-                      Icon(Icons.folder_shared_outlined, size: 48, color: colors.outline),
-                      const SizedBox(height: 12),
-                      Text(
-                        'No shared worlds found.',
-                        style: theme.textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Ask your friend to share their world zip file with your Gmail.',
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.bodySmall?.copyWith(color: colors.outline),
-                      ),
-                    ],
-                  ),
-                ),
-              )
-            else
-              ListView.separated(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: sharedFiles.length,
-                separatorBuilder: (context, index) => const Divider(height: 16),
-                itemBuilder: (context, index) {
-                  final file = sharedFiles[index];
-                  final name = cleanName(file.name ?? 'shared_world');
-                  final ownerName = file.owners?.first.displayName ?? 'Unknown';
-                  final ownerEmail = file.owners?.first.emailAddress ?? 'unknown@gmail.com';
-                  final lastModified = formatDateTime(file.modifiedTime);
-                  final double sizeMb = (int.tryParse(file.size ?? '0') ?? 0) / (1024 * 1024);
-
-                  final metadata = _parseBifrostMetadata(file.description);
-                  final fileVersion = metadata?['version'];
-                  final fileType = metadata?['type'];
-
-                  final bool isMismatch = !isGlobal && server != null && fileVersion != null && 
-                      (fileVersion != server!.version || fileType != server!.type);
-
-                  return Row(
-                    children: [
-                      Icon(Icons.public_rounded, size: 36, color: colors.primary),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              name,
-                              style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Shared by: $ownerName ($ownerEmail)',
-                              style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Updated: $lastModified (${sizeMb.toStringAsFixed(2)} MB)',
-                              style: theme.textTheme.bodySmall?.copyWith(color: colors.outline),
-                            ),
-                            if (isMismatch) ...[
-                              const SizedBox(height: 4),
-                              Row(
-                                children: [
-                                  Icon(Icons.warning_amber_rounded, size: 14, color: colors.error),
-                                  const SizedBox(width: 4),
-                                  Expanded(
-                                    child: Text(
-                                      'Version mismatch: $fileType $fileVersion',
-                                      style: theme.textTheme.bodySmall?.copyWith(
-                                        color: colors.error,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      IconButton.filledTonal(
-                        onPressed: isBusy ? null : () => onImport(file),
-                        icon: const Icon(Icons.download_rounded),
-                        tooltip: isGlobal ? 'Download & Setup Server' : 'Sync & Replace World',
-                      ),
-                    ],
-                  );
-                },
-              ),
-          ],
-        ),
-      ),
+      )),
     );
   }
 }

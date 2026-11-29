@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:bifrost/Services/Storage/server_settings_file.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class ServerDirectorySettings {
@@ -35,8 +36,25 @@ class ServerDirectorySettings {
 }
 
 class AppSettings {
-  static bool disableAnimations = false;
+  static bool _userDisabledAnimations = false;
+  static bool _systemDisabledAnimations = false;
+
+  /// True when animations are turned off in Bifrost's own settings **or** in
+  /// Android's accessibility settings ("Remove animations").
+  static bool get disableAnimations =>
+      _userDisabledAnimations || _systemDisabledAnimations;
+
+  /// Records the in-app "disable animations" choice.
+  static set disableAnimations(bool value) => _userDisabledAnimations = value;
+
+  /// Kept in sync with `MediaQuery.disableAnimationsOf` by `BifrostApp`.
+  static set systemDisabledAnimations(bool value) =>
+      _systemDisabledAnimations = value;
+
   static final ValueNotifier<String> themeNotifier = ValueNotifier<String>('teal');
+
+  /// 'dark' (default, Bifrost's original look), 'light' or 'system'.
+  static final ValueNotifier<String> themeModeNotifier = ValueNotifier<String>('dark');
 }
 
 class SettingsRepository {
@@ -49,6 +67,7 @@ class SettingsRepository {
   static const String _customDirectoryPathKey = 'custom_server_directory_path';
   static const String _disableAnimationsKey = 'disable_animations';
   static const String _appThemeKey = 'app_theme';
+  static const String _themeModeKey = 'app_theme_mode';
   static const String _onboardingCompletedKey = 'onboarding_completed';
 
   Future<SharedPreferences> get _preferences => _preferencesFuture;
@@ -100,6 +119,17 @@ class SettingsRepository {
     AppSettings.themeNotifier.value = value;
   }
 
+  Future<String> loadThemeMode() async {
+    final SharedPreferences preferences = await _preferences;
+    return preferences.getString(_themeModeKey) ?? 'dark';
+  }
+
+  Future<void> saveThemeMode(String value) async {
+    final SharedPreferences preferences = await _preferences;
+    await preferences.setString(_themeModeKey, value);
+    AppSettings.themeModeNotifier.value = value;
+  }
+
   Future<bool> loadOnboardingCompleted() async {
     final SharedPreferences preferences = await _preferences;
     return preferences.getBool(_onboardingCompletedKey) ?? false;
@@ -110,22 +140,24 @@ class SettingsRepository {
     await preferences.setBool(_onboardingCompletedKey, value);
   }
 
-  static String discordEnabledKey(String path) => 'discord_enabled_$path';
-  static String discordWebhookUrlKey(String path) => 'discord_webhook_url_$path';
-  static String discordCreatorNameKey(String path) => 'discord_creator_name_$path';
-  static String discordNotifyStartKey(String path) => 'discord_notify_on_start_$path';
-  static String discordNotifyStopKey(String path) => 'discord_notify_on_stop_$path';
-  static String discordNotifySyncKey(String path) => 'discord_notify_on_sync_$path';
+  // Discord settings are per server, so they live in the server's
+  // bifrost_settings.json (see ServerSettingsFile), not SharedPreferences.
+  // Older installs are migrated by ServerPreferences.adoptStableKeys.
 
   Future<ServerDiscordSettings> loadServerDiscordSettings(String serverPath) async {
-    final SharedPreferences preferences = await _preferences;
+    final Map<String, Object?> stored = await ServerSettingsFile.read(serverPath);
+    T value<T>(String key, T fallback) {
+      final Object? v = stored[key];
+      return v is T ? v : fallback;
+    }
+
     return ServerDiscordSettings(
-      enabled: preferences.getBool(discordEnabledKey(serverPath)) ?? false,
-      webhookUrl: preferences.getString(discordWebhookUrlKey(serverPath)) ?? '',
-      creatorName: preferences.getString(discordCreatorNameKey(serverPath)) ?? 'Host',
-      notifyOnStart: preferences.getBool(discordNotifyStartKey(serverPath)) ?? true,
-      notifyOnStop: preferences.getBool(discordNotifyStopKey(serverPath)) ?? true,
-      notifyOnSync: preferences.getBool(discordNotifySyncKey(serverPath)) ?? true,
+      enabled: value<bool>(ServerSettingsKeys.discordEnabled, false),
+      webhookUrl: value<String>(ServerSettingsKeys.discordWebhookUrl, ''),
+      creatorName: value<String>(ServerSettingsKeys.discordCreatorName, 'Host'),
+      notifyOnStart: value<bool>(ServerSettingsKeys.discordNotifyStart, true),
+      notifyOnStop: value<bool>(ServerSettingsKeys.discordNotifyStop, true),
+      notifyOnSync: value<bool>(ServerSettingsKeys.discordNotifySync, true),
     );
   }
 
@@ -133,13 +165,14 @@ class SettingsRepository {
     String serverPath,
     ServerDiscordSettings settings,
   ) async {
-    final SharedPreferences preferences = await _preferences;
-    await preferences.setBool(discordEnabledKey(serverPath), settings.enabled);
-    await preferences.setString(discordWebhookUrlKey(serverPath), settings.webhookUrl);
-    await preferences.setString(discordCreatorNameKey(serverPath), settings.creatorName);
-    await preferences.setBool(discordNotifyStartKey(serverPath), settings.notifyOnStart);
-    await preferences.setBool(discordNotifyStopKey(serverPath), settings.notifyOnStop);
-    await preferences.setBool(discordNotifySyncKey(serverPath), settings.notifyOnSync);
+    await ServerSettingsFile.update(serverPath, (Map<String, Object?> stored) {
+      stored[ServerSettingsKeys.discordEnabled] = settings.enabled;
+      stored[ServerSettingsKeys.discordWebhookUrl] = settings.webhookUrl;
+      stored[ServerSettingsKeys.discordCreatorName] = settings.creatorName;
+      stored[ServerSettingsKeys.discordNotifyStart] = settings.notifyOnStart;
+      stored[ServerSettingsKeys.discordNotifyStop] = settings.notifyOnStop;
+      stored[ServerSettingsKeys.discordNotifySync] = settings.notifyOnSync;
+    });
   }
 }
 

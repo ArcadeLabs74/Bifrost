@@ -1,3 +1,6 @@
+import 'package:bifrost/Components/readable_width.dart';
+import 'package:bifrost/Models/action_result.dart';
+import 'package:bifrost/Utils/error_text.dart';
 import 'package:bifrost/Models/bifrost_server.dart';
 import 'package:bifrost/Services/server_manager_service.dart';
 import 'package:bifrost/Utils/server_properties_helper.dart';
@@ -124,7 +127,7 @@ class _WorldOptionsPageState extends State<WorldOptionsPage> {
       }
       setState(() {
         _isLoading = false;
-        _message = error.toString();
+        _message = describeError(error);
       });
     }
   }
@@ -138,7 +141,7 @@ class _WorldOptionsPageState extends State<WorldOptionsPage> {
       _isSaving = true;
       _message = null;
     });
-    final String? message = await widget.serverManager.updateServerProperty(
+    final ActionResult result = await widget.serverManager.updateServerProperty(
       server: server,
       key: key,
       value: value,
@@ -148,7 +151,7 @@ class _WorldOptionsPageState extends State<WorldOptionsPage> {
     }
     setState(() {
       _isSaving = false;
-      _message = message;
+      _message = result.message;
     });
   }
 
@@ -167,7 +170,7 @@ class _WorldOptionsPageState extends State<WorldOptionsPage> {
       _isSaving = true;
       _message = null;
     });
-    final String? message = await widget.serverManager.sendServerCommand(
+    final ActionResult result = await widget.serverManager.sendServerCommand(
       server: server,
       command: 'gamerule $name $value',
     );
@@ -176,7 +179,7 @@ class _WorldOptionsPageState extends State<WorldOptionsPage> {
     }
     setState(() {
       _isSaving = false;
-      _message = message;
+      _message = result.message;
     });
   }
 
@@ -186,7 +189,7 @@ class _WorldOptionsPageState extends State<WorldOptionsPage> {
     final ColorScheme colors = theme.colorScheme;
     return Scaffold(
       appBar: AppBar(title: const Text('World Options')),
-      body: _isLoading
+      body: ReadableWidth(child: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
               padding: const EdgeInsets.all(12),
@@ -283,7 +286,7 @@ class _WorldOptionsPageState extends State<WorldOptionsPage> {
                     },
                   ),
               ],
-            ),
+            )),
     );
   }
 }
