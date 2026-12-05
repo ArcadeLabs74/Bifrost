@@ -195,6 +195,15 @@ class _HomePageState extends State<HomePage>
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme colors = theme.colorScheme;
+    final TextStyle titleStyle = theme.textTheme.displayMedium!.copyWith(
+      fontFamily: 'OldNorth',
+      fontWeight: FontWeight.w800,
+      color: colors.onSurface,
+      height: 1.1,
+      letterSpacing: -0.5,
+    );
+    final double titleHeight =
+        MediaQuery.textScalerOf(context).scale(titleStyle.fontSize!) * 1.1;
 
     return Scaffold(
       body: ReadableWidth(child: SafeArea(
@@ -208,17 +217,8 @@ class _HomePageState extends State<HomePage>
             SliverAppBar(
               pinned: true,
               floating: true,
-              toolbarHeight: 76.0,
-              title: Text(
-                'Bifröst',
-                style: TextStyle(
-                  fontFamily: 'OldNorth',
-                  fontSize: 42,
-                  fontWeight: FontWeight.w800,
-                  color: colors.onSurface,
-                  letterSpacing: -0.5,
-                ),
-              ),
+              toolbarHeight: math.max(76.0, titleHeight + 24),
+              title: Text('Bifröst', style: titleStyle),
               actions: <Widget>[
                 IconButton(
                   onPressed: _openSettingsPage,
@@ -495,11 +495,14 @@ class _LoadErrorState extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 8),
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: colors.onSurfaceVariant,
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                message,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
               ),
             ),
             const SizedBox(height: 8),

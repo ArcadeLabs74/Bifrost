@@ -62,7 +62,7 @@ None of the fixes has been compiled or run yet. They were written without a Flut
 | 30 | `ServerStorageService` does too much (≈1,400 lines) | ⚪ | ✅ |
 | 31 | Some pages still read SharedPreferences keys directly | ⚪ | ✅ |
 | 32 | Status and console are polled instead of pushed | ⚪ | ✅ |
-| 33 | No widget tests; tests don't run in CI | ⚪ | ✅ |
+| 33 | Flutter tests and analysis are missing from CI | ⚪ | 📝 |
 | 34 | `lib/` folders use PascalCase | ⚪ | 📝 |
 | 35 | Fixes haven't been run on a device yet | 🟡 | 📝 |
 | 36 | Server-list load errors are hidden behind "No servers yet" | 🟡 | ✅ |
@@ -251,9 +251,6 @@ See `lib/Services/Server/player_uuid_resolver.dart`. Names that aren't valid Min
 ### 31. Direct SharedPreferences access in pages ⚪
 **Fix:** All Drive settings go through `ServerPreferences` (`loadDriveLink`, `saveDriveLink`, `clearDriveLink`, `setAutoSyncEnabled` and the rest).
 
-### 33. Test coverage ⚪
-**Fix:** Widget tests in `test/widget/`. `.github/workflows/tests.yml` runs `flutter analyze` and `flutter test` on every push and pull request, separately from releases, so a red test is visible but doesn't block a tagged release.
-
 ### 36 & 37. Load errors and regenerate confirmation 🟡
 **Fix:** The home screen shows a real error state with Retry and Grant storage access. "Generate new world" asks first and says where the backup goes.
 
@@ -307,6 +304,10 @@ See `lib/Services/Server/player_uuid_resolver.dart`. Names that aren't valid Min
 ---
 
 ## Open
+
+### 33. Flutter checks missing from CI ⚪
+Widget tests are in `test/widget/`. The documented `.github/workflows/tests.yml` is absent, and the release workflow builds APKs without running `flutter analyze` or `flutter test`.
+**Suggested fix:** Run both checks on pull requests and require them to pass before publishing a release.
 
 ### 34. Folder naming ⚪
 `lib/Pages` and the rest use PascalCase.
