@@ -51,7 +51,7 @@ class MidnightGreenTheme implements BifrostTheme {
         surface: AppColors.surface,
         onSurface: AppColors.textPrimary,
         onSurfaceVariant: AppColors.textSecondary,
-        outline: AppColors.border,
+        outline: const Color(0xFF877D76),
         outlineVariant: AppColors.border,
         error: const Color(0xFFF38363),
         onError: AppColors.backgroundDark,
@@ -130,7 +130,7 @@ class TacticalHudTheme implements BifrostTheme {
         surface: const Color(0xFF0B0F13),
         onSurface: const Color(0xFFFFFFFF),
         onSurfaceVariant: const Color(0xFF9CB4C2),
-        outline: const Color(0xFF2C3B47),
+        outline: const Color(0xFF718A9C),
         outlineVariant: const Color(0xFF1F2B34),
         error: const Color(0xFFFF765F),
         onError: const Color(0xFF000000),
@@ -377,7 +377,7 @@ class AppTheme {
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(color: colorScheme.outlineVariant),
+          borderSide: BorderSide(color: colorScheme.outline),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),

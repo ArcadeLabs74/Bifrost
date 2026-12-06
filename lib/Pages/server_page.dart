@@ -1,6 +1,7 @@
 import 'package:bifrost/Components/readable_width.dart';
 import 'package:bifrost/Models/server_phase.dart';
 import 'package:bifrost/Components/action_result_snack_bar.dart';
+import 'package:bifrost/Components/inline_error_panel.dart';
 import 'package:bifrost/Models/action_result.dart';
 import 'dart:io';
 import 'dart:math' as math;
@@ -14,6 +15,7 @@ import 'package:bifrost/Models/server_activity.dart';
 import 'package:bifrost/Services/Server/server_preferences.dart';
 import 'package:bifrost/Services/server_manager_service.dart';
 import 'package:bifrost/Services/google_drive_sync_service.dart';
+import 'package:bifrost/Utils/error_text.dart';
 import 'package:bifrost/Utils/settings_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -53,6 +55,7 @@ class _ServerPageState extends State<ServerPage>
   bool _isLocalSyncing = false;
   late final List<double> _activeSyncProgresses;
   String? _activeSyncMode;
+  ({String message, bool isPull})? _cloudSyncFailure;
 
   void _goHome() {
     Navigator.of(context).popUntil((Route<dynamic> route) => route.isFirst);
@@ -214,6 +217,7 @@ class _ServerPageState extends State<ServerPage>
       context: context,
       builder: (BuildContext context) {
         return AlertDialog(
+          scrollable: true,
           title: const Text('Sync world from cloud?'),
           content: Text(
             (_isReceived
@@ -236,48 +240,50 @@ class _ServerPageState extends State<ServerPage>
       },
     ) ?? false;
 
-    if (!confirm) return;
-
-    setState(() {
-      _isLocalSyncing = true;
-      _activeSyncMode = 'pull';
-      _activeSyncProgresses[0] = 1.0;
-      _activeSyncProgresses[1] = 0.0;
-    });
-
-    final ActionResult result =
-        await widget.serverManager.downloadAndSyncWorldFromGoogleDrive(server, fileId);
-
-    if (mounted) {
-      setState(() {
-        _isLocalSyncing = false;
-        _activeSyncMode = null;
-        _activeSyncProgresses[0] = 0.0;
-        _activeSyncProgresses[1] = 0.0;
-      });
-      showActionResult(context, result);
-    }
+    if (!confirm || !mounted) return;
+    final BifrostServer? current = widget.serverManager.serverByPath(server.path);
+    if (current == null) return;
+    await _runLocalSync(
+      () => widget.serverManager.downloadAndSyncWorldFromGoogleDrive(current, fileId),
+      isPull: true,
+    );
   }
 
-  Future<void> _syncPush(BifrostServer server) async {
+  Future<void> _syncPush(BifrostServer server) => _runLocalSync(
+        () => widget.serverManager.syncWorldToGoogleDrive(server),
+        isPull: false,
+      );
+
+  Future<void> _runLocalSync(
+    Future<ActionResult> Function() action, {
+    required bool isPull,
+  }) async {
     if (_isLocalSyncing || widget.serverManager.isSyncing) return;
 
     setState(() {
       _isLocalSyncing = true;
-      _activeSyncMode = 'push';
-      _activeSyncProgresses[0] = 0.0;
-      _activeSyncProgresses[1] = 1.0;
+      _activeSyncMode = isPull ? 'pull' : 'push';
+      _activeSyncProgresses[0] = isPull ? 1.0 : 0.0;
+      _activeSyncProgresses[1] = isPull ? 0.0 : 1.0;
     });
 
-    final ActionResult result = await widget.serverManager.syncWorldToGoogleDrive(server);
-
-    if (mounted) {
-      setState(() {
-        _isLocalSyncing = false;
-        _activeSyncMode = null;
-        _activeSyncProgresses[0] = 0.0;
-        _activeSyncProgresses[1] = 0.0;
-      });
+    ActionResult result;
+    try {
+      result = await action();
+    } catch (error) {
+      result = ActionFailure(describeError(error));
+    }
+    if (!mounted) return;
+    setState(() {
+      _isLocalSyncing = false;
+      _activeSyncMode = null;
+      _activeSyncProgresses[0] = 0.0;
+      _activeSyncProgresses[1] = 0.0;
+      _cloudSyncFailure = result.isFailure
+          ? (message: result.message, isPull: isPull)
+          : null;
+    });
+    if (result.isSuccess) {
       showActionResult(context, result);
     }
   }
@@ -471,6 +477,15 @@ class _ServerPageState extends State<ServerPage>
               ),
               if (_isShared) ...[
                 const SizedBox(height: 12),
+                if (_cloudSyncFailure case final failure?) ...<Widget>[
+                  InlineErrorPanel(
+                    message: failure.message,
+                    onRetry: _isLocalSyncing || widget.serverManager.isSyncing
+                        ? null
+                        : () => failure.isPull ? _syncPull(server) : _syncPush(server),
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 _staggeredChild(
                   2,
                   totalSections,

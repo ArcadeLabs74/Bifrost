@@ -1,4 +1,6 @@
 import 'package:bifrost/Components/readable_width.dart';
+import 'package:bifrost/Components/inline_error_panel.dart';
+import 'package:bifrost/Components/responsive_tile_group.dart';
 import 'package:bifrost/Utils/error_text.dart';
 import 'package:bifrost/Components/server_navigation_drawer.dart';
 import 'package:bifrost/Components/player_profile_card.dart';
@@ -26,7 +28,7 @@ class ServerPlayersPage extends StatefulWidget {
 }
 
 class _ServerPlayersPageState extends State<ServerPlayersPage> {
-  bool _isLoading = true;
+  bool _isLoading = false;
   Map<String, List<String>> _lists = const <String, List<String>>{};
   List<PlayerRecord> _playerRecords = const <PlayerRecord>[];
   String? _message;
@@ -50,6 +52,7 @@ class _ServerPlayersPageState extends State<ServerPlayersPage> {
   }
 
   Future<void> _loadLists() async {
+    if (!mounted || _isLoading) return;
     final BifrostServer? server = widget.serverManager.serverByPath(
       widget.serverPath,
     );
@@ -57,6 +60,7 @@ class _ServerPlayersPageState extends State<ServerPlayersPage> {
       return;
     }
 
+    setState(() => _isLoading = true);
     try {
       final Map<String, List<String>> lists = await widget.serverManager
           .readPlayerAccessLists(server);
@@ -163,7 +167,7 @@ class _ServerPlayersPageState extends State<ServerPlayersPage> {
           ),
         ],
       ),
-      body: ReadableWidth(child: _isLoading
+      body: ReadableWidth(child: _isLoading && _message == null && _lists.isEmpty
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
               onRefresh: _loadLists,
@@ -171,16 +175,13 @@ class _ServerPlayersPageState extends State<ServerPlayersPage> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(12),
               children: <Widget>[
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 300),
-                  child: _message != null
-                      ? Padding(
-                          key: ValueKey<String>(_message!),
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: _MessagePanel(message: _message!),
-                        )
-                      : const SizedBox.shrink(key: ValueKey<String>('no-msg')),
-                ),
+                if (_message case final String message) ...<Widget>[
+                  InlineErrorPanel(
+                    message: 'Couldn’t load players. $message',
+                    onRetry: _isLoading ? null : _loadLists,
+                  ),
+                  const SizedBox(height: 10),
+                ],
                 _AccessSectionGrid(
                   whitelistCount: _lists['whitelist']?.length ?? 0,
                   opCount: _lists['ops']?.length ?? 0,

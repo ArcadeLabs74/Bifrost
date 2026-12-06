@@ -271,10 +271,11 @@ class _TerminalPageState extends State<TerminalPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
               children: <Widget>[
                 _TerminalBadge(label: server.status, isOnline: server.isOnline),
-                const SizedBox(width: 8),
                 _TerminalBadge(label: server.consoleLabel),
               ],
             ),
@@ -355,7 +356,7 @@ class _TerminalPageState extends State<TerminalPage> {
             ),
             const SizedBox(height: 8),
             SizedBox(
-              height: 40,
+              height: 26 + MediaQuery.textScalerOf(context).scale(14),
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 itemCount: _quickCommands.length + 1,

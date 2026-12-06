@@ -1,10 +1,10 @@
 part of '../server_world_page.dart';
 
 class _WorldHeaderCard extends StatelessWidget {
-  const _WorldHeaderCard({required this.worldPath, required this.isOnline});
+  const _WorldHeaderCard({required this.worldPath, required this.canChangeFiles});
 
   final String worldPath;
-  final bool isOnline;
+  final bool canChangeFiles;
 
   @override
   Widget build(BuildContext context) {
@@ -38,7 +38,7 @@ class _WorldHeaderCard extends StatelessWidget {
                 Text(worldPath, maxLines: 2, overflow: TextOverflow.ellipsis),
                 const SizedBox(height: 4),
                 Text(
-                  isOnline ? 'Stop the server before upload/regenerate.' : 'Safe for upload and regeneration.',
+                  canChangeFiles ? 'Safe for upload and regeneration.' : 'Stop the server before upload or regeneration.',
                   style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
                 ),
               ],
@@ -124,8 +124,6 @@ class _WorldActionTileState extends State<_WorldActionTile> {
                         style: theme.textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.w800,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: 2),
                       Text(
@@ -133,8 +131,6 @@ class _WorldActionTileState extends State<_WorldActionTile> {
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colors.onSurfaceVariant,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                       ),
                     ],
                   ),

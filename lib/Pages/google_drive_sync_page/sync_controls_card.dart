@@ -9,6 +9,7 @@ class _SyncControlsCard extends StatelessWidget {
     required this.lastSyncText,
     required this.onToggleAutoSync,
     required this.onSyncNow,
+    this.failure,
   });
 
   final BifrostServer server;
@@ -18,6 +19,7 @@ class _SyncControlsCard extends StatelessWidget {
   final String lastSyncText;
   final ValueChanged<bool> onToggleAutoSync;
   final VoidCallback onSyncNow;
+  final InlineErrorPanel? failure;
 
   @override
   Widget build(BuildContext context) {
@@ -49,8 +51,9 @@ class _SyncControlsCard extends StatelessWidget {
               onChanged: onToggleAutoSync,
             ),
             const Divider(height: 24),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              spacing: 12,
+              runSpacing: 4,
               children: [
                 const Text('Active Playtime Tracker', style: TextStyle(fontWeight: FontWeight.w500)),
                 Text(
@@ -63,8 +66,9 @@ class _SyncControlsCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              spacing: 12,
+              runSpacing: 4,
               children: [
                 const Text('Last Synced', style: TextStyle(fontWeight: FontWeight.w500)),
                 Text(
@@ -76,6 +80,10 @@ class _SyncControlsCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 20),
+            if (failure case final InlineErrorPanel panel) ...[
+              panel,
+              const SizedBox(height: 12),
+            ],
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(

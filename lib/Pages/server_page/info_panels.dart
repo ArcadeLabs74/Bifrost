@@ -20,7 +20,10 @@ class _HeroPanel extends StatelessWidget {
             gradient: LinearGradient(
               colors: <Color>[
                 colors.primaryContainer,
-                colors.tertiaryContainer,
+                Color.alphaBlend(
+                  colors.tertiary.withValues(alpha: 0.12),
+                  colors.primaryContainer,
+                ),
               ],
               begin: Alignment(-1.0 + value * 0.4, -1.0),
               end: Alignment(1.0 - value * 0.4, 1.0),
@@ -50,7 +53,7 @@ class _HeroPanel extends StatelessWidget {
           Text(
             '${server.type} • ${server.version}',
             style: theme.textTheme.titleMedium?.copyWith(
-              color: colors.onPrimaryContainer.withValues(alpha: 0.78),
+              color: colors.onPrimaryContainer,
             ),
           ),
         ],
@@ -185,7 +188,6 @@ class _ServerDetailsPanel extends StatelessWidget {
                   label,
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: colors.onSurfaceVariant,
-                    fontSize: 10,
                   ),
                 ),
                 Text(
@@ -193,8 +195,6 @@ class _ServerDetailsPanel extends StatelessWidget {
                   style: theme.textTheme.bodyMedium?.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
@@ -290,14 +290,12 @@ class _ServerDetailsPanel extends StatelessWidget {
                       'Path',
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: colors.onSurfaceVariant,
-                        fontSize: 10,
                       ),
                     ),
                     SelectableText(
                       server.path,
                       style: theme.textTheme.bodySmall?.copyWith(
                         fontFamily: 'monospace',
-                        fontSize: 11,
                       ),
                     ),
                   ],

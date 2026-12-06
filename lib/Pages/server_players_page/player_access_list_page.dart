@@ -18,10 +18,11 @@ class PlayerAccessListPage extends StatefulWidget {
 
 class _PlayerAccessListPageState extends State<PlayerAccessListPage> {
   final TextEditingController _controller = TextEditingController();
-  bool _isLoading = true;
+  bool _isLoading = false;
   bool _isSending = false;
   List<String> _values = const <String>[];
   String? _message;
+  String? _loadError;
 
   @override
   void initState() {
@@ -36,12 +37,14 @@ class _PlayerAccessListPageState extends State<PlayerAccessListPage> {
   }
 
   Future<void> _load() async {
+    if (!mounted || _isLoading) return;
     final BifrostServer? server = widget.serverManager.serverByPath(
       widget.serverPath,
     );
     if (server == null) {
       return;
     }
+    setState(() => _isLoading = true);
     try {
       final Map<String, List<String>> lists = await widget.serverManager
           .readPlayerAccessLists(server);
@@ -51,8 +54,7 @@ class _PlayerAccessListPageState extends State<PlayerAccessListPage> {
       setState(() {
         _values = lists[widget.mode.storageKey] ?? const <String>[];
         _isLoading = false;
-        // Keep _message: it holds the result of the add/remove that
-        // triggered this reload.
+        _loadError = null;
       });
     } catch (error) {
       if (!mounted) {
@@ -60,7 +62,7 @@ class _PlayerAccessListPageState extends State<PlayerAccessListPage> {
       }
       setState(() {
         _isLoading = false;
-        _message = describeError(error);
+        _loadError = describeError(error);
       });
     }
   }
@@ -148,14 +150,22 @@ class _PlayerAccessListPageState extends State<PlayerAccessListPage> {
           IconButton(
             onPressed: _isLoading ? null : _load,
             icon: const Icon(Icons.refresh_rounded),
+            tooltip: 'Refresh list',
           ),
         ],
       ),
-      body: ReadableWidth(child: _isLoading
+      body: ReadableWidth(child: _isLoading && _loadError == null && _values.isEmpty
           ? const Center(child: CircularProgressIndicator())
           : ListView(
               padding: const EdgeInsets.all(12),
               children: <Widget>[
+                if (_loadError case final String error) ...<Widget>[
+                  InlineErrorPanel(
+                    message: 'Couldn’t load ${widget.mode.title}. $error',
+                    onRetry: _isLoading ? null : _load,
+                  ),
+                  const SizedBox(height: 10),
+                ],
                 if (_message != null) ...<Widget>[
                   _MessagePanel(message: _message!),
                   const SizedBox(height: 10),
@@ -183,7 +193,7 @@ class _PlayerAccessListPageState extends State<PlayerAccessListPage> {
                     ],
                   ),
                 ),
-                if (_values.isEmpty)
+                if (_values.isEmpty && _loadError == null)
                   _Panel(child: Text('No ${widget.mode.title} entries yet.'))
                 else
                   for (final String value in _values)
@@ -203,6 +213,7 @@ class _PlayerAccessListPageState extends State<PlayerAccessListPage> {
                                 ? null
                                 : () => _modifyEntry(value, false),
                             icon: const Icon(Icons.delete_rounded),
+                            tooltip: 'Remove $value',
                             color: Theme.of(context).colorScheme.error,
                           ),
                         ],

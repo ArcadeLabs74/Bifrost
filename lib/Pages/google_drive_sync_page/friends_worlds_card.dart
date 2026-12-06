@@ -72,7 +72,7 @@ class _FriendsWorldsCard extends StatelessWidget {
                       Text(
                         'Ask your friend to share their world zip file with your Gmail.',
                         textAlign: TextAlign.center,
-                        style: theme.textTheme.bodySmall?.copyWith(color: colors.outline),
+                        style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
                       ),
                     ],
                   ),
@@ -120,7 +120,7 @@ class _FriendsWorldsCard extends StatelessWidget {
                             const SizedBox(height: 2),
                             Text(
                               'Updated: $lastModified (${sizeMb.toStringAsFixed(2)} MB)',
-                              style: theme.textTheme.bodySmall?.copyWith(color: colors.outline),
+                              style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
                             ),
                             if (isMismatch) ...[
                               const SizedBox(height: 4),

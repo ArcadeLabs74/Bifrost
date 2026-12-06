@@ -106,6 +106,11 @@ class _ServerCardState extends State<ServerCard> {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme colors = theme.colorScheme;
+    final bool largeText = MediaQuery.textScalerOf(context).scale(14) >= 21;
+    final Widget status = _StatusBadge(
+      label: widget.statusLabel,
+      isOnline: widget.isOnline,
+    );
 
     return AnimatedScale(
       scale: _scale,
@@ -164,12 +169,13 @@ class _ServerCardState extends State<ServerCard> {
                         ],
                       ),
                     ),
-                    _StatusBadge(
-                      label: widget.statusLabel,
-                      isOnline: widget.isOnline,
-                    ),
+                    if (!largeText) status,
                   ],
                 ),
+                if (largeText) ...<Widget>[
+                  const SizedBox(height: 8),
+                  status,
+                ],
                 const SizedBox(height: 14),
                 Row(
                   children: <Widget>[
@@ -422,13 +428,15 @@ class _StatusBadgeState extends State<_StatusBadge>
             ),
           ),
           const SizedBox(width: 6),
-          Text(
-            widget.label,
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: widget.isOnline
-                  ? colors.onPrimaryContainer
-                  : colors.onSurfaceVariant,
-              fontWeight: FontWeight.w700,
+          Flexible(
+            child: Text(
+              widget.label,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: widget.isOnline
+                    ? colors.onPrimaryContainer
+                    : colors.onSurfaceVariant,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ],

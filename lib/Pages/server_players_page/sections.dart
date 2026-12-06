@@ -17,13 +17,7 @@ class _AccessSectionGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GridView.count(
-      crossAxisCount: 2,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      crossAxisSpacing: 10,
-      mainAxisSpacing: 10,
-      childAspectRatio: 2.45,
+    return ResponsiveTileGroup(
       children: <Widget>[
         _AccessSectionTile(
           mode: PlayerAccessMode.whitelist,
@@ -113,8 +107,6 @@ class _AccessSectionTileState extends State<_AccessSectionTile> {
                     children: <Widget>[
                       Text(
                         widget.mode.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.w800,
                         ),

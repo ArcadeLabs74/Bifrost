@@ -1,7 +1,10 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:bifrost/Components/readable_width.dart';
 import 'package:bifrost/Components/action_result_snack_bar.dart';
+import 'package:bifrost/Components/inline_error_panel.dart';
 import 'package:bifrost/Models/action_result.dart';
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:bifrost/Services/device_service.dart';
 import 'package:bifrost/Models/bifrost_server.dart';
@@ -22,18 +25,23 @@ class GoogleDriveSyncPage extends StatefulWidget {
     super.key,
     this.serverPath,
     required this.serverManager,
+    this.driveService,
   });
 
   final String? serverPath;
   final ServerManagerService serverManager;
+  final GoogleDriveSyncService? driveService;
 
   @override
   State<GoogleDriveSyncPage> createState() => _GoogleDriveSyncPageState();
 }
 
 class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
-  final GoogleDriveSyncService _driveService = GoogleDriveSyncService.instance;
+  late final GoogleDriveSyncService _driveService =
+      widget.driveService ?? GoogleDriveSyncService.instance;
+  late final StreamSubscription<GoogleDriveUser?> _userSubscription;
   final TextEditingController _emailController = TextEditingController();
+  final GlobalKey _syncFailureKey = GlobalKey();
   bool _shareCanEdit = true;
 
   bool _isAutoSyncEnabled = false;
@@ -41,7 +49,10 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
   bool _isSharing = false;
   bool _isRevoking = false;
   bool _isPerformingAction = false;
-  String? _statusMessage;
+  bool _isSigningIn = false;
+  String? _signInError;
+  String? _loadError;
+  ({String message, VoidCallback retry, bool isImport})? _syncFailure;
   List<drive.File> _sharedWorlds = <drive.File>[];
   List<drive.Permission> _currentPermissions = <drive.Permission>[];
   String? _currentFileId;
@@ -53,7 +64,7 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
   void initState() {
     super.initState();
     widget.serverManager.addListener(_onServerManagerChange);
-    _driveService.onCurrentUserChanged.listen((user) {
+    _userSubscription = _driveService.onCurrentUserChanged.listen((user) {
       if (mounted) {
         setState(() {});
         if (user != null) {
@@ -94,6 +105,7 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
   @override
   void dispose() {
     widget.serverManager.removeListener(_onServerManagerChange);
+    _userSubscription.cancel();
     _emailController.dispose();
     super.dispose();
   }
@@ -134,11 +146,8 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
   }
 
   Future<void> _loadDriveData() async {
-    if (_isLoadingDriveFiles) return;
-    setState(() {
-      _isLoadingDriveFiles = true;
-      _statusMessage = null;
-    });
+    if (!mounted || _isLoadingDriveFiles) return;
+    setState(() => _isLoadingDriveFiles = true);
 
     try {
       final files = await _driveService.listAvailableWorldSyncFiles();
@@ -176,27 +185,32 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
           _currentFileId = matchedFileId;
           _currentPermissions = perms.where((p) => p.role != 'owner').toList();
           _isLoadingDriveFiles = false;
+          _loadError = null;
         });
       }
     } catch (e) {
       if (mounted) {
         setState(() {
           _isLoadingDriveFiles = false;
-          _statusMessage = 'Error loading Google Drive data: $e';
+          _loadError = 'Couldn’t load Google Drive data. ${describeError(e)}';
         });
       }
     }
   }
 
   Future<void> _signIn() async {
+    if (_isSigningIn) return;
+    setState(() => _isSigningIn = true);
     try {
-      await _driveService.signIn();
+      final GoogleDriveUser? user = await _driveService.signIn();
+      if (!mounted || user == null) return;
+      setState(() => _signInError = null);
       await _loadDriveData();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to sign in: $e')),
-      );
+      setState(() => _signInError = 'Couldn’t sign in. ${describeError(e)}');
+    } finally {
+      if (mounted) setState(() => _isSigningIn = false);
     }
   }
 
@@ -207,20 +221,45 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
       _sharedWorlds = <drive.File>[];
       _currentPermissions = <drive.Permission>[];
       _currentFileId = null;
+      _loadError = null;
+      _syncFailure = null;
     });
   }
 
-  Future<void> _manualSync(BifrostServer server) async {
-    setState(() {
-      _isPerformingAction = true;
-    });
-    final ActionResult result = await widget.serverManager.syncWorldToGoogleDrive(server);
+  Future<void> _manualSync(BifrostServer server) => _runSync(
+        () => widget.serverManager.syncWorldToGoogleDrive(server),
+        retry: () => _manualSync(server),
+      );
+
+  Future<void> _runSync(
+    Future<ActionResult> Function() action, {
+    required VoidCallback retry,
+    bool isImport = false,
+  }) async {
+    if (!mounted || _isPerformingAction || widget.serverManager.isSyncing) return;
+    setState(() => _isPerformingAction = true);
+    ActionResult result;
+    try {
+      result = await action();
+    } catch (error) {
+      result = ActionFailure(describeError(error));
+    }
     if (!mounted) return;
     setState(() {
       _isPerformingAction = false;
+      _syncFailure = result.isFailure
+          ? (message: result.message, retry: retry, isImport: isImport)
+          : null;
     });
-    showActionResult(context, result);
-    _loadDriveData();
+    if (result.isSuccess) {
+      showActionResult(context, result);
+      await _loadDriveData();
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final BuildContext? errorContext = _syncFailureKey.currentContext;
+        if (errorContext != null) Scrollable.ensureVisible(errorContext);
+      });
+    }
   }
 
   Future<void> _shareWorld() async {
@@ -276,7 +315,7 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to revoke permission: $e')),
+        SnackBar(content: Text('Failed to revoke permission: ${describeError(e)}')),
       );
     } finally {
       if (mounted) {
@@ -288,7 +327,7 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
   }
 
   Future<void> _importFriendWorld(BifrostServer server, drive.File file) async {
-    final String ownerEmail = file.owners?.first.emailAddress ?? 'Unknown';
+    final String ownerEmail = file.owners?.firstOrNull?.emailAddress ?? 'Unknown';
     final metadata = _parseBifrostMetadata(file.description);
     final String? fileVersion = metadata?['version'];
     final String? fileType = metadata?['type'];
@@ -304,6 +343,7 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
       context: context,
       builder: (context) {
         return AlertDialog(
+          scrollable: true,
           title: const Text('Sync world from friend?'),
           content: Text(
             ('This will download and overwrite your current local world with the version shared by $ownerEmail.\n\n'
@@ -323,21 +363,14 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
       },
     ) ?? false;
 
-    if (confirm != true) return;
-
-    setState(() {
-      _isPerformingAction = true;
-    });
-
-    final ActionResult result =
-        await widget.serverManager.downloadAndSyncWorldFromGoogleDrive(server, file.id!);
-
-    if (!mounted) return;
-    setState(() {
-      _isPerformingAction = false;
-    });
-    showActionResult(context, result);
-    _loadDriveData();
+    if (confirm != true || !mounted) return;
+    final BifrostServer? current = widget.serverManager.serverByPath(server.path);
+    if (current == null) return;
+    await _runSync(
+      () => widget.serverManager.downloadAndSyncWorldFromGoogleDrive(current, file.id!),
+      retry: () => _importFriendWorld(current, file),
+      isImport: true,
+    );
   }
 
   String _formatPlaytime(int seconds) {
@@ -416,6 +449,7 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return AlertDialog(
+              scrollable: true,
               icon: Container(
                 width: 48,
                 height: 48,
@@ -445,8 +479,8 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
                     style: TextStyle(fontWeight: FontWeight.bold, color: colors.primary),
                   ),
                   const SizedBox(height: 4),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  Wrap(
+                    spacing: 8,
                     children: [
                       const Text(
                         'Memory:',
@@ -473,27 +507,27 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
                       });
                     },
                   ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  Wrap(
+                    spacing: 8,
                     children: [
                       Text(
                         _formatRamLabel(sliderMin),
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.outline),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
                       ),
                       Text(
                         'Device Total: ${_formatRamLabel(_totalRamMb)}',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.outline),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
                       ),
                       Text(
                         _formatRamLabel(sliderMax),
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.outline),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
                       ),
                     ],
                   ),
                   const SizedBox(height: 16),
-                  const Text(
+                  Text(
                     'ArcadeLabs Bifrost will download the server binary (.jar) and setup the directories automatically.',
-                    style: TextStyle(fontSize: 12),
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
               ),
@@ -513,28 +547,21 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
       },
     );
 
-    if (confirm != true) return;
-
-    setState(() {
-      _isPerformingAction = true;
-    });
+    if (confirm != true || !mounted) return;
 
     final chosenMemoryLabel = _formatRamLabel(chosenRamMb);
 
-    final ActionResult result = await widget.serverManager.createAndSyncServerFromSharedFile(
-      name: serverName,
-      version: version,
-      type: type,
-      memoryLabel: chosenMemoryLabel,
-      fileId: file.id!,
+    await _runSync(
+      () => widget.serverManager.createAndSyncServerFromSharedFile(
+        name: serverName,
+        version: version,
+        type: type,
+        memoryLabel: chosenMemoryLabel,
+        fileId: file.id!,
+      ),
+      retry: () => _importAndCreateFriendWorld(file),
+      isImport: true,
     );
-
-    if (!mounted) return;
-    setState(() {
-      _isPerformingAction = false;
-    });
-    showActionResult(context, result);
-    _loadDriveData();
   }
 
   @override
@@ -551,9 +578,8 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
     }
 
     final user = _driveService.currentUser;
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final isSyncingOrBusy = widget.serverManager.isSyncing || _isPerformingAction;
+    final syncFailure = _syncFailure;
 
     return Scaffold(
       appBar: AppBar(
@@ -580,29 +606,29 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
-          if (_statusMessage != null) ...[
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: colors.errorContainer,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Text(
-                _statusMessage!,
-                style: TextStyle(color: colors.onErrorContainer),
-              ),
+          if (user == null && _signInError != null) ...[
+            InlineErrorPanel(
+              message: _signInError!,
+              onRetry: _isSigningIn ? null : _signIn,
             ),
             const SizedBox(height: 16),
           ],
 
           _AccountConnectionCard(
             user: user,
-            onSignIn: _signIn,
+            onSignIn: _isSigningIn ? null : _signIn,
             onSignOut: _signOut,
           ),
           const SizedBox(height: 16),
 
           if (user != null) ...[
+            if (_loadError case final String error) ...[
+              InlineErrorPanel(
+                message: error,
+                onRetry: _isLoadingDriveFiles ? null : _loadDriveData,
+              ),
+              const SizedBox(height: 16),
+            ],
             if (server != null) ...[
               _SyncControlsCard(
                 server: server,
@@ -612,6 +638,13 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
                 lastSyncText: _formatDateTime(widget.serverManager.lastSyncTimeFor(server.path)),
                 onToggleAutoSync: _toggleAutoSync,
                 onSyncNow: () => _manualSync(server),
+                failure: syncFailure != null && !syncFailure.isImport
+                    ? InlineErrorPanel(
+                        key: _syncFailureKey,
+                        message: syncFailure.message,
+                        onRetry: isSyncingOrBusy ? null : () => _manualSync(server),
+                      )
+                    : null,
               ),
               const SizedBox(height: 16),
             ],
@@ -630,6 +663,14 @@ class _GoogleDriveSyncPageState extends State<GoogleDriveSyncPage> {
               const SizedBox(height: 16),
             ],
 
+            if (syncFailure != null && syncFailure.isImport) ...[
+              InlineErrorPanel(
+                key: _syncFailureKey,
+                message: syncFailure.message,
+                onRetry: isSyncingOrBusy ? null : syncFailure.retry,
+              ),
+              const SizedBox(height: 16),
+            ],
             _FriendsWorldsCard(
               sharedFiles: _sharedWorlds.where((file) {
                 // Filter out current user's file to show friend worlds by checking ownership

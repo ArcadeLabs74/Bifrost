@@ -33,9 +33,9 @@ Most gaps below have now been addressed in code. **Estimated rating after fixes:
 
 | Area | Before | Now | What changed |
 |---|---|---|---|
-| Feedback and states | 5 | 8 | Load error state with Retry and Grant access; `describeError` everywhere; `ActionResult` snackbars with error colours; creation steps on the download card |
+| Feedback and states | 5 | 8 | Server loading offers Retry and Grant access. World operations, player loading, and Drive sign-in and sync show persistent errors with Retry. The download card shows creation progress. |
 | Terminal | 5 | 8 | Copy log, colour by level, ANSI stripped, filter, command history, quick commands, jump to latest |
-| Accessibility | 4 | 7 | Status chips announced as "Status: …"; system "Remove animations" respected; tooltips on new buttons. Still open: tap-target size, contrast audit |
+| Accessibility | 4 | 7 | Status chips and inline errors have screen reader announcements. The app respects system "Remove animations". Widget tests cover key layouts at 200% text size and check theme text contrast. |
 | Large screens | 3 | 5 | Content centred at a readable width on every page. Still open: two-pane layouts |
 | Light mode | 2 | 8 | Dark / Light / System setting (default Dark) and a Material You theme |
 | Localisation | 2 | 2 | Not done: needs generated code and a compiler (see KNOWN_ISSUES #48) |
@@ -68,7 +68,7 @@ Grouped by area; most important first within each.
 |---|---|---|---|
 | **Server-list errors are never shown.** `ServerManagerService.lastErrorMessage` is set but no screen reads it. If loading fails (e.g. storage permission revoked), the home screen says "No servers yet". | `bifrost_dashboard.dart` | Users think their servers were deleted | Show an error state with the message and "Grant access" / "Retry" buttons when `lastErrorMessage != null` |
 | **Raw exception text.** Several places show `error.toString()` or `'Error: ${e.toString()}'` (onboarding, players list loading, Drive page). Users see `ServerStorageException: …` or stack-like text. | onboarding sheet, players page, Drive page | Looks broken, hard to act on | Show `exception.message` and a plain next step |
-| **Errors only in snackbars** (about 60 of them). A snackbar disappears after a few seconds, and long errors get cut off. | throughout | Users miss what went wrong | Keep snackbars for confirmations; show failures inline on the affected card or panel, with a retry |
+| **Errors in snackbars** (partly addressed). World backup, import and regeneration, player-list loading, and Drive sign-in, loading and sync failures now stay visible with Retry. | World, Players, Drive and server dashboard | Users can read the error and retry from the affected screen | Use the same pattern for other recoverable failures where a snackbar is easy to miss |
 
 ### 2. Accessibility
 
@@ -76,8 +76,8 @@ Grouped by area; most important first within each.
 |---|---|---|
 | **Almost no semantics.** One `Semantics` widget in the whole app (inside `MaterialExpressiveButton`). Status pills, server cards, metrics and the terminal have no screen-reader labels, and colour-only status (green or red pill) isn't announced. | `server_card.dart`, `server_page.dart` panels, `_StatusPill`, `_StatusBadge`, `_StatusChip` | Wrap status chips and metrics in `Semantics(label: 'Status: Running')`; use `MergeSemantics` on cards |
 | **System "remove animations" is ignored.** Only the in-app switch is used. | everywhere `AppSettings.disableAnimations` is checked | Also respect `MediaQuery.disableAnimationsOf(context)` (treat either as "off") |
-| **Fixed font sizes.** (open) 11 hard-coded `fontSize`s, including the 42 pt title. These may clip with large system text, and nothing is tested at 200% scale. | dashboard header, terminal, cards | Prefer `textTheme` styles; test at 1.5× and 2× text scale; let headers wrap or shrink |
-| **Colour contrast unverified.** (open) 34 hand-picked colours in `theme.dart`. | `Components/theme.dart` | Check each theme's text/background pairs reach WCAG AA 4.5:1 |
+| **Large text** (partly addressed). World and player tiles reflow, the dashboard toolbar grows with the wordmark, and terminal badges wrap. Widget tests cover key screens at 200% on a 320 dp viewport. | World, Players, Drive, terminal and server cards | Check remaining screens on Android with the system's largest font setting |
+| **Theme text contrast** (verified for common colour pairs). Tests require at least 4.5:1 for the checked text and background pairs in all built-in light and dark themes and sampled wallpaper schemes. | `Components/theme.dart`, `test/widget/accessibility_test.dart` | Check remaining custom component states with Android's accessibility tools |
 | **Custom tap targets.** (done: 48 dp touch area) Custom buttons and tiles (`InkWell` with scale animations) may be smaller than 48 × 48 dp. | `material_expressive_button.dart`, world and player tiles | Enforce `minimumSize: Size(48, 48)` |
 
 ### 3. Terminal

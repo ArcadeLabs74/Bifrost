@@ -8,7 +8,7 @@ class _AccountConnectionCard extends StatelessWidget {
   });
 
   final GoogleDriveUser? user;
-  final VoidCallback onSignIn;
+  final VoidCallback? onSignIn;
   final VoidCallback onSignOut;
 
   @override
@@ -36,6 +36,7 @@ class _AccountConnectionCard extends StatelessWidget {
               const SizedBox(height: 16),
               Text(
                 'Connect Google Drive',
+                textAlign: TextAlign.center,
                 style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900),
               ),
               const SizedBox(height: 8),

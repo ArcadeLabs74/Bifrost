@@ -276,6 +276,7 @@ See `lib/Services/Server/player_uuid_resolver.dart`. Names that aren't valid Min
 - **Terminal:** copy log, colours by level, filter, history, quick commands, jump to latest.
 - **Back navigation:** returns to the server dashboard.
 - **Theming and layout:** light and System modes (default stays Dark), a Material You theme, and centred content on wide screens.
+- **Large text and recovery:** World and Players tiles reflow as text grows. World actions, player-list loading, and Drive sign-in, loading and sync show inline errors with Retry. Widget tests cover selected screens at 200% and common theme text pairs at 4.5:1. See [UI_REVIEW.md](UI_REVIEW.md#2-accessibility).
 
 ### 32. Polling instead of push ⚪
 **Problem:** The monitor made two platform-channel calls every second while a server ran, even when nothing had changed.

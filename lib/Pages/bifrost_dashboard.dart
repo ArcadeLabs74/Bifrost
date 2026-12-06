@@ -218,7 +218,11 @@ class _HomePageState extends State<HomePage>
               pinned: true,
               floating: true,
               toolbarHeight: math.max(76.0, titleHeight + 24),
-              title: Text('Bifröst', style: titleStyle),
+              title: FittedBox(
+                alignment: Alignment.centerLeft,
+                fit: BoxFit.scaleDown,
+                child: Text('Bifröst', style: titleStyle),
+              ),
               actions: <Widget>[
                 IconButton(
                   onPressed: _openSettingsPage,

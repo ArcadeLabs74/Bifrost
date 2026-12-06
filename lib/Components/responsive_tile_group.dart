@@ -9,12 +9,15 @@ class ResponsiveTileGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const double spacing = 10;
-    final double minimumTileWidth = MediaQuery.textScalerOf(context).scale(160);
+    final double minimumTileWidth =
+        MediaQuery.textScalerOf(context).scale(16) * 10;
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         final double width = constraints.maxWidth;
         final double pairWidth = (width - spacing) / 2;
-        final double tileWidth = pairWidth >= minimumTileWidth ? pairWidth : width;
+        final double tileWidth = pairWidth >= minimumTileWidth
+            ? pairWidth
+            : width;
         return Wrap(
           spacing: spacing,
           runSpacing: spacing,

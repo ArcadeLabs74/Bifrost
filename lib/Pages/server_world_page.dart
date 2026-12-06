@@ -1,4 +1,6 @@
 import 'package:bifrost/Components/readable_width.dart';
+import 'package:bifrost/Components/inline_error_panel.dart';
+import 'package:bifrost/Components/responsive_tile_group.dart';
 import 'package:bifrost/Components/action_result_snack_bar.dart';
 import 'package:bifrost/Models/action_result.dart';
 import 'package:bifrost/Utils/error_text.dart';
@@ -36,15 +38,20 @@ class _WorldPageState extends State<WorldPage> {
   static const FileManagerService _fileManagerService = FileManagerService();
   final TextEditingController _discordWebhookController = TextEditingController();
   final TextEditingController _discordCreatorController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
 
   bool _isBusy = false;
   String? _message;
+  ({String message, VoidCallback retry, bool requiresStopped})? _worldFailure;
   String? _worldPath;
   bool _discordEnabled = false;
   bool _discordNotifyOnStart = true;
   bool _discordNotifyOnStop = true;
   bool _discordNotifyOnSync = true;
   bool _isDiscordTesting = false;
+
+  bool _canChangeWorld(BifrostServer server) =>
+      server.phase.canChangeFiles && !server.isTestingRuntime;
 
   @override
   void initState() {
@@ -78,6 +85,7 @@ class _WorldPageState extends State<WorldPage> {
   void dispose() {
     _discordWebhookController.dispose();
     _discordCreatorController.dispose();
+    _scrollController.dispose();
     widget.serverManager.removeListener(_refresh);
     super.dispose();
   }
@@ -179,28 +187,58 @@ class _WorldPageState extends State<WorldPage> {
     }
   }
 
-  Future<void> _runAction(Future<ActionResult> Function() action) async {
+  Future<void> _runAction(
+    Future<ActionResult> Function(BifrostServer server) action, {
+    required VoidCallback retry,
+    bool requiresStopped = false,
+  }) async {
+    if (!mounted || _isBusy) return;
+    final BifrostServer? server = widget.serverManager.serverByPath(widget.serverPath);
+    if (server == null || (requiresStopped && !_canChangeWorld(server))) return;
     setState(() {
       _isBusy = true;
       _message = null;
     });
-    final ActionResult result = await action();
+    ActionResult result;
+    try {
+      result = await action(server);
+    } catch (error) {
+      result = ActionFailure(describeError(error));
+    }
     if (!mounted) {
       return;
     }
     setState(() {
       _isBusy = false;
-      _message = result.message;
+      _worldFailure = result.isFailure
+          ? (message: result.message, retry: retry, requiresStopped: requiresStopped)
+          : null;
     });
-    showActionResult(context, result);
-    await _loadWorldPath();
+    if (result.isSuccess) {
+      showActionResult(context, result);
+      await _loadWorldPath();
+    } else {
+      _showWorldFailure();
+    }
   }
 
-  Future<void> _confirmRegenerate(BifrostServer server) async {
+  void _showWorldFailure() {
+    if (_scrollController.hasClients) _scrollController.jumpTo(0);
+  }
+
+  Future<void> _exportWorld() => _runAction(
+        widget.serverManager.exportWorldBackup,
+        retry: _exportWorld,
+      );
+
+  Future<void> _confirmRegenerate() async {
+    final BifrostServer? server = widget.serverManager.serverByPath(widget.serverPath);
+    if (server == null || _isBusy || !_canChangeWorld(server)) return;
     final bool? confirmed = await showDialog<bool>(
       context: context,
       builder: (BuildContext context) {
         return AlertDialog(
+          scrollable: true,
           icon: const Icon(Icons.casino_rounded),
           title: const Text('Generate a new world?'),
           content: Text(
@@ -224,22 +262,45 @@ class _WorldPageState extends State<WorldPage> {
     if (confirmed != true || !mounted) {
       return;
     }
-    await _runAction(() => widget.serverManager.regenerateWorld(server));
+    await _runAction(
+      widget.serverManager.regenerateWorld,
+      retry: _confirmRegenerate,
+      requiresStopped: true,
+    );
   }
 
-  Future<void> _uploadWorld(BifrostServer server) async {
-    final String? selectedPath = await FilePicker.platform.getDirectoryPath(
-      dialogTitle: 'Select world folder to upload',
-    );
+  Future<void> _uploadWorld() async {
+    final BifrostServer? server = widget.serverManager.serverByPath(widget.serverPath);
+    if (server == null || _isBusy || !_canChangeWorld(server)) return;
+    final String? selectedPath;
+    try {
+      selectedPath = await FilePicker.platform.getDirectoryPath(
+        dialogTitle: 'Select world folder to upload',
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _worldFailure = (
+          message: describeError(error),
+          retry: _uploadWorld,
+          requiresStopped: true,
+        );
+      });
+      _showWorldFailure();
+      return;
+    }
     if (selectedPath == null || selectedPath.trim().isEmpty) {
       return;
     }
-    await _runAction(() {
-      return widget.serverManager.importWorldFromDirectory(
-        server: server,
-        sourcePath: selectedPath,
-      );
-    });
+    final String sourcePath = selectedPath;
+    await _runAction(
+      (BifrostServer current) => widget.serverManager.importWorldFromDirectory(
+        server: current,
+        sourcePath: sourcePath,
+      ),
+      retry: _uploadWorld,
+      requiresStopped: true,
+    );
   }
 
   Future<void> _openWorldFiles() async {
@@ -258,7 +319,7 @@ class _WorldPageState extends State<WorldPage> {
     } on FileManagerServiceException catch (error) {
       if (!mounted) return;
       setState(() {
-        _message = error.message;
+        _message = describeError(error);
       });
     }
   }
@@ -300,6 +361,7 @@ class _WorldPageState extends State<WorldPage> {
     }
 
     final ThemeData theme = Theme.of(context);
+    final bool canChangeWorld = _canChangeWorld(server);
 
     return Scaffold(
       endDrawer: ServerNavigationDrawer(
@@ -327,8 +389,18 @@ class _WorldPageState extends State<WorldPage> {
         ],
       ),
       body: ReadableWidth(child: ListView(
+        controller: _scrollController,
         padding: const EdgeInsets.all(12),
         children: <Widget>[
+          if (_worldFailure case final failure?) ...<Widget>[
+            InlineErrorPanel(
+              message: failure.message,
+              onRetry: _isBusy || (failure.requiresStopped && !canChangeWorld)
+                  ? null
+                  : failure.retry,
+            ),
+            const SizedBox(height: 10),
+          ],
           AnimatedSwitcher(
             duration: const Duration(milliseconds: 300),
             child: _message != null
@@ -341,23 +413,17 @@ class _WorldPageState extends State<WorldPage> {
           ),
           _WorldHeaderCard(
             worldPath: _worldPath ?? 'Resolving world folder...',
-            isOnline: server.isOnline,
+            canChangeFiles: canChangeWorld,
           ),
           const SizedBox(height: 12),
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            crossAxisSpacing: 10,
-            mainAxisSpacing: 10,
-            childAspectRatio: 2.2,
+          ResponsiveTileGroup(
             children: <Widget>[
               _WorldActionTile(
                 title: 'Download',
                 subtitle: 'Copy world to backups',
                 icon: Icons.download_rounded,
                 enabled: !_isBusy,
-                onTap: () => _runAction(() => widget.serverManager.exportWorldBackup(server)),
+                onTap: _exportWorld,
               ),
               _WorldActionTile(
                 title: 'Google Drive',
@@ -371,8 +437,8 @@ class _WorldPageState extends State<WorldPage> {
                 title: 'Upload',
                 subtitle: 'Replace world from folder',
                 icon: Icons.upload_rounded,
-                enabled: !_isBusy,
-                onTap: () => _uploadWorld(server),
+                enabled: !_isBusy && canChangeWorld,
+                onTap: _uploadWorld,
               ),
               _WorldActionTile(
                 title: 'Options',
@@ -392,8 +458,8 @@ class _WorldPageState extends State<WorldPage> {
                 title: 'Generate',
                 subtitle: 'Regenerate random seed',
                 icon: Icons.casino_rounded,
-                enabled: !_isBusy && !server.isOnline && !server.isBusy,
-                onTap: () => _confirmRegenerate(server),
+                enabled: !_isBusy && canChangeWorld,
+                onTap: _confirmRegenerate,
               ),
             ],
           ),
@@ -420,10 +486,12 @@ class _WorldPageState extends State<WorldPage> {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      Text(
-                        'Discord Integration',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
+                      Expanded(
+                        child: Text(
+                          'Discord Integration',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
                     ],
