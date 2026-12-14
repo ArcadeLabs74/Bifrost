@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### 1.0.2 release candidate
+- Protect world imports, regeneration and backups from overlapping server starts. Roll back regeneration if the new seed cannot be saved.
+- Require server confirmation for Drive save commands and verify shutdown before restoring a backup.
+- Package ARM64 runtimes, unpack Java 8 JARs in advance and supply Java 25’s C++ library from the Android NDK.
+- Hide unavailable Drive actions in FOSS. Build FOSS in isolation and check both editions before publishing.
+
 Full details for every item are in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
 
 ### Changed

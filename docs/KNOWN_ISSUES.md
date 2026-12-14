@@ -1,6 +1,6 @@
 # Known issues
 
-Every problem found in the code review of November 2026, with what was done about it.
+Findings from the November 2026 code review and the December 2026 release review.
 
 - [How to read this](#how-to-read-this)
 - [Summary](#summary)
@@ -22,7 +22,7 @@ Every problem found in the code review of November 2026, with what was done abou
 
 **Status:** ✅ fixed in this change · 📝 open (documented, not fixed yet)
 
-None of the fixes has been compiled or run yet. They were written without a Flutter toolchain. Run `flutter analyze` and `flutter test` before releasing, and go through the manual checklist in [DEVELOPMENT.md](DEVELOPMENT.md#manual-test-checklist-before-a-release).
+For 1.0.2+3, Standard and FOSS both passed Flutter 3.44.0 analysis and all 118 tests. The [device checklist](DEVELOPMENT.md#manual-test-checklist-before-a-release) remains open.
 
 ---
 
@@ -62,7 +62,7 @@ None of the fixes has been compiled or run yet. They were written without a Flut
 | 30 | `ServerStorageService` does too much (≈1,400 lines) | ⚪ | ✅ |
 | 31 | Some pages still read SharedPreferences keys directly | ⚪ | ✅ |
 | 32 | Status and console are polled instead of pushed | ⚪ | ✅ |
-| 33 | Flutter tests and analysis are missing from CI | ⚪ | 📝 |
+| 33 | Flutter tests and analysis are missing from CI | ⚪ | ✅ |
 | 34 | `lib/` folders use PascalCase | ⚪ | 📝 |
 | 35 | Fixes haven't been run on a device yet | 🟡 | 📝 |
 | 36 | Server-list load errors are hidden behind "No servers yet" | 🟡 | ✅ |
@@ -84,6 +84,17 @@ None of the fixes has been compiled or run yet. They were written without a Flut
 | 52 | `archive` 3.x and `google_sign_in` 6.x were out of date | ⚪ | ✅ |
 | 53 | Per-server settings lived in SharedPreferences, apart from the server | ⚪ | ✅ |
 | 54 | `ServerManagerService` was ≈1,500 lines | ⚪ | ✅ partly |
+| 55 | Drive restore can proceed while the JVM is running | 🔴 | ✅ |
+| 56 | World operations can overlap launch or use stale state | 🔴 | ✅ |
+| 57 | Regeneration can leave the live world missing on failure | 🟠 | ✅ |
+| 58 | Drive upload ignores failed save commands | 🔴 | ✅ |
+| 59 | Fresh FOSS installs cannot prepare Java 8 | 🟠 | ✅ |
+| 60 | Local FOSS script removes Standard libraries | 🟠 | ✅ |
+| 61 | FOSS presents unavailable Drive actions | 🟡 | ✅ |
+| 62 | APK architectures exceed bundled runtime support | 🟠 | ✅ |
+| 63 | Local Standard signer differs from Android OAuth configuration | 🟠 | 📝 |
+| 64 | Clean builds lack RuntimeEventStreamer.kt | 🟠 | ✅ |
+| 65 | FOSS excluded the C++ runtime required by Java 25 | 🟠 | ✅ |
 ---
 
 ## Fixed
@@ -304,18 +315,52 @@ See `lib/Services/Server/player_uuid_resolver.dart`. Names that aren't valid Min
 
 ---
 
+### 33. Missing CI checks ⚪
+The release workflow now runs analysis, tests and verification builds with debug signing in separate Standard and FOSS jobs before publishing. It also checks Java 8, the packaged architectures and the Java 25 runtime library.
+
+### 55. Restore could proceed while running 🔴
+Drive restore checks the stop result, requires an explicit native exit state and rechecks the target immediately before replacing its world. Restart also rejects a still-running JVM.
+
+### 56. World changes and server starts could overlap 🔴
+World operations reserve the server path through cleanup. Launch reserves the starting phase before awaiting preferences. Import, regeneration, backup and deletion check current state and native activity. Tests cover simultaneous launches, stale state and failed operations.
+
+### 57. Regeneration could leave the world missing 🟠
+Regeneration now uses the world replacement transaction. The original folder is retained until the seed file commits by rename. If updating the seed fails, the original world is restored.
+
+### 58. Drive uploads ignored save failures 🔴
+Online snapshots wait for new console acknowledgements from the JVM after save-off, save-all flush and save-on. Cleanup attempts save-on even after an error. Missing confirmations stop the upload. Check log messages with the supported server versions on a phone.
+
+### 59. FOSS Java 8 preparation failed 🟠
+The Java 8 archive now includes all 20 unpacked JARs. The installer no longer runs unpack200. Test with an empty runtime cache on a phone.
+
+### 60. FOSS script altered the Standard checkout 🟠
+The Windows script isolates source and dependency changes in a temporary copy, checks Flutter exit codes and inspects native APK entries before copying the output.
+
+### 61. FOSS offered unavailable Drive actions 🟡
+Both Drive services expose availability. World and Settings omit Drive controls in FOSS, and the server dashboard skips cached sharing information. The widget suite checks the World page in both editions.
+
+### 62. Unsupported architectures were advertised 🟠
+Both build recipes target ARM64. Gradle filters the native code bundled by plugins, and CI verifies the packaged ABIs.
+
+### 64. Missing runtime event source 🟠
+The root-only `/ArcadeLabs/` ignore rule allows Git to include `RuntimeEventStreamer.kt` on Windows. The Kotlin source is now in the index.
+
+### 65. FOSS omitted Java 25’s C++ runtime 🟠
+The Java 25 launcher depends on `libc++_shared.so`. Both editions now use the selected NDK's ARM64 library instead of the old checked-in JNI directory.
+
+---
+
 ## Open
 
-### 33. Flutter checks missing from CI ⚪
-Widget tests are in `test/widget/`. The documented `.github/workflows/tests.yml` is absent, and the release workflow builds APKs without running `flutter analyze` or `flutter test`.
-**Suggested fix:** Run both checks on pull requests and require them to pass before publishing a release.
+### 63. Standard signer and Android OAuth configuration 🟠
+The local 1.0.2+3 Standard release APK passed signature verification. Its SHA-1 differs from the sole Android client in `google-services.json`. The Android client matches the local debug key. The web client ID matches. Verify the distribution signer's package and fingerprint in Google Cloud, refresh the configuration and test Drive with a signed release. The live registration and CI signer have not been checked.
 
 ### 34. Folder naming ⚪
 `lib/Pages` and the rest use PascalCase.
 **Suggested fix:** `git mv` each folder to `lower_snake_case` and update imports, in one dedicated commit. On Windows, rename in two steps (`Pages` → `pages_tmp` → `pages`) because the filesystem ignores case.
 
 ### 35. Changes not yet run on a device 🟡
-`flutter analyze` is clean, `flutter test` passes (91 tests) and `flutter build apk --debug` succeeds (Kotlin, C launcher and google_sign_in 7 all compile), but nothing has run on a phone yet. In particular, check the push monitor (#32), Google sign-in after the google_sign_in 7 upgrade (#52), and the settings migration (#53) on an install that has old data.
+Check the push monitor (#32), Standard Google sign-in after the google_sign_in 7 upgrade (#52), and the settings migration (#53) on an install that has old data. Test each runtime on a fresh arm64 installation of each variant.
 **To do:** the manual checklist in [DEVELOPMENT.md](DEVELOPMENT.md#manual-test-checklist-before-a-release).
 
 ### 48. Localisation ⚪
@@ -328,5 +373,5 @@ All text is English.
 
 ## Not reviewed
 
-- **Kotlin and C** (`android/app/src/main/kotlin`, `cpp/`): the Kotlin files were out of reach for this review. The C launcher was read but not audited.
+- **Kotlin and C** (`android/app/src/main/kotlin`, `cpp/`): the release review covered runtime packaging and lifecycle paths. A full native code audit remains open.
 - **Every widget's layout:** UI quality is covered separately in [UI_REVIEW.md](UI_REVIEW.md).

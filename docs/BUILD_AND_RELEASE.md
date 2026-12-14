@@ -39,7 +39,7 @@ Includes Google Drive sync.
 
 ```bash
 flutter pub get
-flutter build apk --release
+flutter build apk --release --target-platform android-arm64
 # → build/app/outputs/flutter-apk/app-release.apk
 ```
 
@@ -58,17 +58,17 @@ storeFile=bifrost-release.jks   # relative to android/app/
 
 ## FOSS release APK
 
-F-Droid and Google-free ROMs need a build without Google Play Services. The FOSS build is made by **editing the source tree temporarily**:
+F-Droid and Google-free ROMs need a build without Google Play Services. Apply the following steps only in a disposable source copy.
 
 1. Delete `android/app/src/main/jniLibs` (prebuilt `libc++_shared.so` and `libunpack200.so`).
 2. Remove `google_sign_in` and `extension_google_sign_in_as_googleapis_auth` from `pubspec.yaml`.
 3. Copy `lib/Services/google_drive_sync_service_foss.dart` over `lib/Services/google_drive_sync_service.dart`.
 4. Remove the `com.google.gms.google-services` plugin from `android/app/build.gradle.kts` and `android/settings.gradle.kts`.
-5. `flutter clean && flutter pub get && flutter build apk --release`.
+5. `flutter clean && flutter pub get && flutter build apk --release --target-platform android-arm64`.
 
-On Windows, `build_foss_release.ps1` does all of this. It backs up the changed files, builds into `build/foss-release/Bifrost-foss-v<version>.apk`, and puts the originals back.
+On Windows, run `./build_foss_release.ps1` from a Git checkout. The script copies the current source files into a unique folder under `build/`, runs analysis and tests, builds `build/foss-release/Bifrost-foss-v<version>.apk` and cleans up the temporary copy. A Windows Gradle daemon can keep a lint-cache JAR locked until it exits. The script reports any remaining folder. It reads the original signing configuration in place. Use `-Offline` for cached Dart dependencies. Check that the APK uses the expected distribution certificate before sharing it.
 
-On Linux or macOS, follow the manual steps in the main README, then restore with `git checkout -- pubspec.yaml lib/Services/google_drive_sync_service.dart android/`.
+Both editions use the NDK copy of `libc++_shared.so` for Java 25. Java 8 ships with unpacked JARs. When updating the runtime, unpack each `.jar.pack` with Java 8’s `unpack200 -Hfalse input.jar.pack output.jar` before creating the tar archive. Validate each JAR and include only the unpacked files. Increment the runtime version when replacing installed Java contents.
 
 > **Rule:** `google_drive_sync_service_foss.dart` must keep the same public members, with the same signatures, as `google_drive_sync_service.dart`. If you add a method to the real service and forget the stub, the standard build still passes but the FOSS build fails.
 
@@ -86,16 +86,9 @@ On Linux or macOS, follow the manual steps in the main README, then restore with
 
 `.github/workflows/codeql.yml` runs code scanning separately.
 
-`.github/workflows/tests.yml` runs `flutter analyze` and `flutter test` on every push and pull request. It is separate from `release.yml`, so a failing test shows up on the commit without blocking a tag.
+The `checks` matrix runs for pull requests, pushes to main and version tags. It checks the Java 8 archive, runs analysis and tests and builds both variants without release secrets. It verifies the ARM64 native libraries in the resulting APKs. Tag publication depends on both jobs passing.
 
-**Once the tests are reliably green**, make releases depend on them too by adding this step to `release.yml` after "Set up Flutter":
-
-```yaml
-      - name: Run tests
-        run: |
-          flutter pub get
-          flutter test
-```
+Before releasing Standard, compare the SHA-1 from `apksigner verify --print-certs` on the distribution APK with the Android OAuth client for `com.arcadelabs.bifrost`. Register the distribution certificate in the existing Google project if missing, download an updated `google-services.json` and verify sign-in, upload and restore with that exact APK. A local debug fingerprint only covers debug-signed installs.
 
 ---
 

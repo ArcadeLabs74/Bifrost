@@ -95,7 +95,14 @@ class ServerPropertiesStore {
         nextLines.add('$key=$value');
       }
 
-      await propertiesFile.writeAsString('${nextLines.join('\n')}\n');
+      final pending = File('${propertiesFile.path}.${DateTime.now().microsecondsSinceEpoch}.tmp');
+      try {
+        await pending.writeAsString('${nextLines.join('\n')}\n', flush: true);
+        await pending.rename(propertiesFile.path);
+      } on FileSystemException {
+        if (await pending.exists()) await pending.delete();
+        rethrow;
+      }
     } on ServerStorageException {
       rethrow;
     } on FileSystemException catch (error) {

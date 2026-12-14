@@ -53,6 +53,7 @@ class WorldStore {
     required String serverPath,
     required Future<void> Function(Directory staging) fill,
     String backupLabel = 'replace',
+    String? regenerationSeed,
   }) async {
     final String stamp = DateTime.now().millisecondsSinceEpoch.toString();
     final Directory staging = Directory(
@@ -67,7 +68,11 @@ class WorldStore {
       await staging.create(recursive: true);
       await fill(staging);
 
-      final Directory? newWorldRoot = await _findWorldRoot(staging);
+      // Regeneration deliberately leaves no live folder until the JVM
+      // creates one from the new seed. All imports still require level.dat.
+      final Directory? newWorldRoot = regenerationSeed == null
+          ? await _findWorldRoot(staging)
+          : staging;
       if (newWorldRoot == null) {
         throw const ServerStorageException(
           'That does not look like a Minecraft world: no level.dat was found.',
@@ -92,7 +97,15 @@ class WorldStore {
       }
 
       try {
-        await newWorldRoot.rename(worldPath);
+        if (regenerationSeed == null) {
+          await newWorldRoot.rename(worldPath);
+        } else {
+          await _properties.updateServerProperty(
+            serverPath: serverPath,
+            key: 'level-seed',
+            value: regenerationSeed,
+          );
+        }
         swapped = true;
       } catch (_) {
         // Put the original world back before reporting the failure.
@@ -195,7 +208,9 @@ class WorldStore {
     }
     final String worldPath = await resolveWorldDirectoryPath(serverPath);
     final String normalizedSource = path.normalize(sourceDirectory.absolute.path);
-    if (path.equals(normalizedSource, worldPath) ||
+    if (path.isWithin(normalizedSource, path.normalize(Directory(serverPath).absolute.path)) ||
+        path.equals(normalizedSource, path.normalize(Directory(serverPath).absolute.path)) ||
+        path.equals(normalizedSource, worldPath) ||
         path.isWithin(worldPath, normalizedSource)) {
       throw const ServerStorageException(
         'That folder is already this server\'s world.',
@@ -212,36 +227,4 @@ class WorldStore {
     );
   }
 
-  /// Backs up and removes the world, then sets a new random seed so the
-  /// server generates a fresh world on next start.
-  Future<({String seed, String? backupPath})> regenerateWorldWithRandomSeed(
-    String serverPath,
-  ) async {
-    try {
-      final String seed = DateTime.now().microsecondsSinceEpoch.toString();
-      final String worldPath = await resolveWorldDirectoryPath(serverPath);
-      final Directory worldDirectory = Directory(worldPath);
-      String? backupPath;
-      if (await worldDirectory.exists()) {
-        final Directory backupsDirectory = Directory(path.join(serverPath, 'backups'));
-        await backupsDirectory.create(recursive: true);
-        final Directory backup = Directory(
-          path.join(backupsDirectory.path, 'world-before-regenerate-$seed'),
-        );
-        await copyDirectory(worldDirectory, backup);
-        backupPath = backup.path;
-        await worldDirectory.delete(recursive: true);
-      }
-      await _properties.updateServerProperty(serverPath: serverPath, key: 'level-seed', value: seed);
-      return (seed: seed, backupPath: backupPath);
-    } on ServerStorageException {
-      rethrow;
-    } on FileSystemException catch (error) {
-      throw ServerStorageException(
-        'Unable to regenerate world at ${error.path ?? serverPath}: ${error.message}',
-      );
-    } catch (error) {
-      throw ServerStorageException('Unable to regenerate world: $error');
-    }
-  }
 }

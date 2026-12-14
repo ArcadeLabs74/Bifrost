@@ -145,29 +145,31 @@ class _StorageSection extends StatelessWidget {
                     )
                   : const SizedBox.shrink(),
             ),
-            const Divider(height: 24, thickness: 0.5),
-            Text('Shared Worlds', style: subheadingStyle),
-            const SizedBox(height: 4),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              title: Text('Manage Shared Worlds', style: subheadingStyle),
-              subtitle: Text(
-                'Download co-op worlds shared by your friends',
-                style: subtextStyle,
-              ),
-              trailing: const Icon(Icons.chevron_right_rounded, size: 20),
-              onTap: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (BuildContext context) => GoogleDriveSyncPage(
-                      serverPath: null,
-                      serverManager: ServerManagerService(),
+            if (GoogleDriveSyncService.isAvailable) ...[
+              const Divider(height: 24, thickness: 0.5),
+              Text('Shared Worlds', style: subheadingStyle),
+              const SizedBox(height: 4),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: Text('Manage Shared Worlds', style: subheadingStyle),
+                subtitle: Text(
+                  'Download co-op worlds shared by your friends',
+                  style: subtextStyle,
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded, size: 20),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (BuildContext context) => GoogleDriveSyncPage(
+                        serverPath: null,
+                        serverManager: ServerManagerService(),
+                      ),
                     ),
-                  ),
-                );
-              },
-            ),
+                  );
+                },
+              ),
+            ],
           ],
         ),
       ),

@@ -58,10 +58,11 @@ void main() {
 
     final Finder download = find.text('Download');
     final Finder drive = find.text('Google Drive');
-    expect(
-      tester.getTopLeft(drive).dy,
-      greaterThan(tester.getTopLeft(download).dy),
-    );
+    if (GoogleDriveSyncService.isAvailable) {
+      expect(tester.getTopLeft(drive).dy, greaterThan(tester.getTopLeft(download).dy));
+    } else {
+      expect(drive, findsNothing);
+    }
     expect(
       tester
           .renderObject<RenderParagraph>(find.text('Copy world to backups'))

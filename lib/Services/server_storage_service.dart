@@ -102,8 +102,13 @@ class ServerStorageService {
     required String serverPath,
     required Future<void> Function(Directory staging) fill,
     String backupLabel = 'replace',
-  }) =>
-      _worlds.replaceWorld(serverPath: serverPath, fill: fill, backupLabel: backupLabel);
+    String? regenerationSeed,
+  }) => _worlds.replaceWorld(
+    serverPath: serverPath,
+    fill: fill,
+    backupLabel: backupLabel,
+    regenerationSeed: regenerationSeed,
+  );
 
   Future<bool> hasGeneratedWorld(String serverPath) => _worlds.hasGeneratedWorld(serverPath);
 
@@ -117,8 +122,16 @@ class ServerStorageService {
 
   Future<({String seed, String? backupPath})> regenerateWorldWithRandomSeed(
     String serverPath,
-  ) =>
-      _worlds.regenerateWorldWithRandomSeed(serverPath);
+  ) async {
+    final seed = DateTime.now().microsecondsSinceEpoch.toString();
+    final backup = await replaceWorld(
+      serverPath: serverPath,
+      backupLabel: 'regenerate',
+      regenerationSeed: seed,
+      fill: (_) async {},
+    );
+    return (seed: seed, backupPath: backup);
+  }
 
   // --------------------------------------------------- delegated: players
 

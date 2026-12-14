@@ -20,11 +20,14 @@ abstract interface class DriveSyncHost {
 
   Future<String> resolveWorldDirectoryPath(BifrostServer server);
 
-  Future<ActionResult> sendServerCommand({
-    required BifrostServer server,
-    required String command,
-    bool recordInHistory,
-  });
+  Future<ActionResult> withWorldOperation(
+    BifrostServer server,
+    Future<ActionResult> Function() operation,
+  );
+
+  Future<void> requireWorldIdle(BifrostServer server);
+
+  Future<void> confirmSaveCommand(BifrostServer server, String command);
 
   Future<ActionResult> stopServer(BifrostServer server);
 
@@ -81,7 +84,10 @@ class DriveSyncCoordinator extends ChangeNotifier {
 
   // ---------------------------------------------------------------- upload
 
-  Future<ActionResult> upload(BifrostServer server) async {
+  Future<ActionResult> upload(BifrostServer server) =>
+      _host.withWorldOperation(server, () => _upload(server));
+
+  Future<ActionResult> _upload(BifrostServer server) async {
     if (isSyncing) {
       return const ActionFailure('Sync already in progress.');
     }
@@ -96,7 +102,7 @@ class DriveSyncCoordinator extends ChangeNotifier {
     _setActivity(SyncActivity.uploading);
 
     File? zipFile;
-    bool savesPaused = false;
+
     try {
       final String worldPath = await _host.resolveWorldDirectoryPath(server);
       // The empty world folder made at creation has no level.dat; uploading
@@ -112,19 +118,14 @@ class DriveSyncCoordinator extends ChangeNotifier {
         '${cacheDir.path}/${GoogleDriveSyncService.syncZipNameFor(server.name)}',
       );
 
-      // Flush the world to disk and pause autosave so the zip is consistent.
       if (server.isOnline) {
-        await _command(server, 'save-all flush');
-        await Future<void>.delayed(const Duration(seconds: 3));
-        await _command(server, 'save-off');
-        savesPaused = true;
-      }
-
-      await ZipUtility.zipDirectory(Directory(worldPath), zipFile);
-
-      if (savesPaused) {
-        await _command(server, 'save-on');
-        savesPaused = false;
+        await withSavingPaused(
+          (command) => _host.confirmSaveCommand(server, command),
+          () => ZipUtility.zipDirectory(Directory(worldPath), zipFile!),
+        );
+      } else {
+        await _host.requireWorldIdle(server);
+        await ZipUtility.zipDirectory(Directory(worldPath), zipFile);
       }
 
       final String fileId = await _drive.uploadWorldSyncFile(
@@ -151,9 +152,6 @@ class DriveSyncCoordinator extends ChangeNotifier {
         ActionSuccess('Successfully backed up world to Google Drive! File ID: $fileId'),
       );
     } catch (e) {
-      if (savesPaused) {
-        await _command(server, 'save-on');
-      }
       return _finish(
         server,
         ActionFailure('Failed to sync to Google Drive: ${describeError(e)}'),
@@ -169,7 +167,10 @@ class DriveSyncCoordinator extends ChangeNotifier {
   /// Replaces [server]'s world with the Drive file [fileId], stopping the
   /// server first if needed. The current world is backed up and only
   /// replaced once the download is known to be a valid world.
-  Future<ActionResult> download(BifrostServer server, String fileId) async {
+  Future<ActionResult> download(BifrostServer server, String fileId) =>
+      _host.withWorldOperation(server, () => _download(server, fileId));
+
+  Future<ActionResult> _download(BifrostServer server, String fileId) async {
     if (isSyncing) {
       return const ActionFailure('Sync already in progress.');
     }
@@ -179,7 +180,8 @@ class DriveSyncCoordinator extends ChangeNotifier {
     File? zipFile;
     try {
       if (server.isOnline || server.isBusy) {
-        await _host.stopServer(server);
+        final stopped = await _host.stopServer(server);
+        if (stopped.isFailure) return _finish(server, stopped);
         try {
           await _host.waitForServerIdle();
         } catch (_) {
@@ -189,6 +191,7 @@ class DriveSyncCoordinator extends ChangeNotifier {
         }
       }
 
+      await _host.requireWorldIdle(server);
       final Directory cacheDir = await getTemporaryDirectory();
       final File downloaded = File(
         '${cacheDir.path}/download_${GoogleDriveSyncService.syncZipNameFor(server.name)}',
@@ -200,6 +203,7 @@ class DriveSyncCoordinator extends ChangeNotifier {
       // Unzips into a staging folder, checks it really is a world, backs up
       // the current world and only then swaps them. A corrupt or partial
       // download leaves the current world untouched.
+      await _host.requireWorldIdle(server);
       final String? backup = await _storage.replaceWorld(
         serverPath: server.path,
         backupLabel: 'drive-restore',
@@ -241,12 +245,24 @@ class DriveSyncCoordinator extends ChangeNotifier {
 
   // --------------------------------------------------------------- helpers
 
-  Future<void> _command(BifrostServer server, String command) async {
-    await _host.sendServerCommand(
-      server: server,
-      command: command,
-      recordInHistory: false,
-    );
+  /// Even if the acknowledgement is lost, save-off may have taken effect.
+  @visibleForTesting
+  static Future<void> withSavingPaused(
+    Future<void> Function(String) command,
+    Future<void> Function() snapshot,
+  ) async {
+    try {
+      await command('save-off');
+      await command('save-all flush');
+      await snapshot();
+    } finally {
+      try {
+        await command('save-on');
+      } catch (error) {
+        throw Exception('Autosave could not be confirmed. Run save-on in the '
+            'server console immediately. ${describeError(error)}');
+      }
+    }
   }
 
   /// Logs [result] and sends the Discord sync notification.

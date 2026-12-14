@@ -216,8 +216,8 @@ Console text arrives as deltas (`getServerConsoleOutput(offset)`), or occasional
 The buffer keeps the last 500 lines (`ConsoleParser.maxConsoleLines`).
 
 ### Google Drive sync
-- **Upload:** requires a generated world (`level.dat`). If the server is running, it sends `save-all flush`, waits, then `save-off`. It zips the world **flat** (entries relative to the world folder) into the temp folder, then sends `save-on`. It uploads to the remembered Drive file, falling back to a search by name and then a new file if that one is gone. It records the time, file ID and owner.
-- **Download:** stops the server and waits for it to go idle, then downloads the zip. `ServerStorageService.replaceWorld` then:
+- **Upload:** requires a generated world (`level.dat`). If the server is running, it pauses autosave with `save-off`, flushes with `save-all flush` and waits for new console acknowledgements for each command. It zips the world **flat** (entries relative to the world folder) into the temp folder, then restores saving with `save-on` even when creating the archive fails. A missing acknowledgement aborts the upload. It uploads to the remembered Drive file, falling back to a search by name and then a new file if that one is gone. It records the time, file ID and owner.
+- **Download:** reserves the world, checks the stop result and waits for native shutdown. It checks again after downloading the zip, before replacing files. `ServerStorageService.replaceWorld` then:
   1. unzips into a staging folder (streamed; entries that escape the folder are skipped)
   2. checks it contains `level.dat` (at the root, or inside one wrapper folder as in older Bifrost zips)
   3. backs up the current world to `backups/`
@@ -264,6 +264,6 @@ There are two APKs from one codebase:
 |---|---|---|
 | Google Drive sync | Yes (`google_sign_in`, `googleapis`) | No. `google_drive_sync_service_foss.dart` replaces the real service and throws "not available" |
 | Google Services Gradle plugin | Yes | Removed |
-| `android/app/src/main/jniLibs` | Included | Removed |
+| Java 25 C++ runtime | Android NDK | Android NDK |
 
 The FOSS stub must keep **exactly the same public API** as the real `GoogleDriveSyncService`. Any member you add to one must be added to the other, or the FOSS build breaks. See [BUILD_AND_RELEASE.md](BUILD_AND_RELEASE.md).

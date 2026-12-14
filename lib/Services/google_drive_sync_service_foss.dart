@@ -7,6 +7,8 @@ import 'package:bifrost/Models/google_drive_user.dart';
 export 'package:bifrost/Models/google_drive_user.dart';
 
 class GoogleDriveSyncService {
+  static const bool isAvailable = false;
+
   GoogleDriveSyncService._internal();
   
   static final GoogleDriveSyncService instance = GoogleDriveSyncService._internal();

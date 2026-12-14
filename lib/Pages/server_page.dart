@@ -77,6 +77,7 @@ class _ServerPageState extends State<ServerPage>
   }
 
   Future<void> _checkSharedWorldStatus() async {
+    if (!GoogleDriveSyncService.isAvailable) return;
     const ServerPreferences preferences = ServerPreferences();
     final BifrostServer? server = widget.serverManager.serverByPath(widget.serverPath);
     if (server == null) return;

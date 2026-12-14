@@ -9,13 +9,30 @@ plugins {
 }
 
 val keystoreProperties = Properties()
-val keystorePropertiesFile = rootProject.file("key.properties")
+// An isolated FOSS build reads the original signing files in place.
+val signingRoot = System.getenv("BIFROST_SIGNING_ROOT")?.let { file(it) }
+    ?: rootProject.projectDir
+val keystorePropertiesFile = signingRoot.resolve("key.properties")
 val hasReleaseKeystore = keystorePropertiesFile.exists()
 if (hasReleaseKeystore) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
 
+// Java 25 links against libc++_shared. Use the selected Android NDK for
+// both editions so clean FOSS builds need no checked-in JNI binaries.
+val runtimeLibs = layout.buildDirectory.dir("generated/runtimeLibs")
+val prepareRuntimeLibs = tasks.register<Sync>("prepareRuntimeLibs") {
+    from(androidComponents.sdkComponents.ndkDirectory.map { it.dir("toolchains/llvm/prebuilt") }) {
+        include("*/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so")
+        eachFile { path = "arm64-v8a/$name" }
+        includeEmptyDirs = false
+    }
+    into(runtimeLibs)
+}
+tasks.named("preBuild") { dependsOn(prepareRuntimeLibs) }
+
 android {
+    sourceSets.getByName("main").jniLibs.setSrcDirs(listOf(runtimeLibs))
     namespace = "com.arcadelabs.bifrost"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
@@ -43,6 +60,11 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // The bundled JVM archives only exist for ARM64.
+        ndk {
+            abiFilters.clear()
+            abiFilters.add("arm64-v8a")
+        }
 
         externalNativeBuild {
             cmake {
@@ -56,7 +78,7 @@ android {
             if (hasReleaseKeystore) {
                 keyAlias = keystoreProperties["keyAlias"] as String
                 keyPassword = keystoreProperties["keyPassword"] as String
-                storeFile = file(keystoreProperties["storeFile"] as String)
+                storeFile = signingRoot.resolve("app").resolve(keystoreProperties["storeFile"] as String)
                 storePassword = keystoreProperties["storePassword"] as String
             }
         }
@@ -88,6 +110,8 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
+            // Some Flutter plugins contribute other ABIs independently.
+            excludes += setOf("**/x86/**", "**/x86_64/**", "**/armeabi-v7a/**")
         }
     }
 }

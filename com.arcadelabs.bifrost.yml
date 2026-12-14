@@ -29,7 +29,7 @@ Builds:
       - cp lib/Services/google_drive_sync_service_foss.dart lib/Services/google_drive_sync_service.dart
       - sed -i -e '/com.google.gms.google-services/d' android/app/build.gradle.kts
         android/settings.gradle.kts
-      - flutterVersion=$(grep "flutter-version:" .github/workflows/release.yml | cut
+      - flutterVersion=$(grep -m1 "flutter-version:" .github/workflows/release.yml | cut
         -d "'" -f 2)
       - '[[ $flutterVersion ]]'
       - git -C $$flutter$$ checkout -f $flutterVersion
@@ -40,7 +40,7 @@ Builds:
       - .pub-cache
     build:
       - export PUB_CACHE=$(pwd)/.pub-cache
-      - $$flutter$$/bin/flutter build apk --release
+      - $$flutter$$/bin/flutter build apk --release --target-platform android-arm64
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags

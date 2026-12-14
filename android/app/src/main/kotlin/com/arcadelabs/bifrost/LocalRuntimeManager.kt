@@ -97,9 +97,6 @@ class LocalRuntimeManager(
         context.assets.open("${runtime.assetPath}/${runtime.architectureArchiveName()}").use { input ->
             TarXzExtractor.extract(input, selectedRuntimeHome)
         }
-        if (runtime.javaMajor == 8) {
-            unpackPack200Files(selectedRuntimeHome)
-        }
         validateRuntimeInstall(runtime, selectedRuntimeHome)
         ensureJavaBinaryExecutable(selectedRuntimeHome)
         selectedRuntimeMarkerFile.writeText("$selectedRuntimeVersion\n")
@@ -416,43 +413,6 @@ class LocalRuntimeManager(
         }
     }
 
-    private fun unpackPack200Files(runtimeHome: File) {
-        val unpacker = File(context.applicationInfo.nativeLibraryDir, "libunpack200.so")
-        if (!unpacker.exists()) {
-            throw IOException("Java 8 pack200 unpacker is missing at ${unpacker.absolutePath}")
-        }
-
-        val packedFiles = runtimeHome.walkTopDown()
-            .filter { it.isFile && it.name.endsWith(".pack") }
-            .toList()
-
-        for (packFile in packedFiles) {
-            val outputFile = File(packFile.parentFile, packFile.name.removeSuffix(".pack"))
-            try {
-                val process = ProcessBuilder(
-                    "./${unpacker.name}",
-                    "-r",
-                    packFile.absolutePath,
-                    outputFile.absolutePath,
-                )
-                    .directory(File(context.applicationInfo.nativeLibraryDir))
-                    .redirectErrorStream(true)
-                    .start()
-                val output = process.inputStream.bufferedReader().readText().trim()
-                val exitCode = process.waitFor()
-                if (exitCode != 0) {
-                    throw IOException(
-                        "unpack200 failed for ${packFile.absolutePath} with exit=$exitCode $output",
-                    )
-                }
-            } catch (error: Throwable) {
-                if (error is InterruptedException) {
-                    Thread.currentThread().interrupt()
-                }
-                throw IOException("Unable to unpack ${packFile.absolutePath}", error)
-            }
-        }
-    }
 
     private fun validateRuntimeInstall(runtime: BundledRuntime, runtimeHome: File) {
         val missingFiles = listOf(

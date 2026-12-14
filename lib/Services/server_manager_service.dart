@@ -321,15 +321,58 @@ class ServerManagerService extends ChangeNotifier
     return ActionFailure('Moved $moved of ${folders.length} servers. ${failures.first}');
   }
 
+  // This reservation covers file I/O across awaits, independently of JVM phase.
+  final Set<String> _worldOperations = <String>{};
+
+  @override
+  Future<ActionResult> withWorldOperation(
+    BifrostServer server,
+    Future<ActionResult> Function() operation,
+  ) async {
+    if (serverByPath(server.path) == null) {
+      return const ActionFailure('This server is no longer available.');
+    }
+    if (!_worldOperations.add(server.path)) {
+      return const ActionFailure('Wait for the current world operation to finish.');
+    }
+    try {
+      return await operation();
+    } catch (error) {
+      return ActionFailure(describeError(error));
+    } finally {
+      _worldOperations.remove(server.path);
+    }
+  }
+
+  // Check the JVM as well as the UI phase in case a stop failed or the
+  // foreground service is still being reattached.
+  @override
+  Future<void> requireWorldIdle(BifrostServer server) async {
+    final status = await _runtime.getServerStatus();
+    if (status.activeServerPath?.isNotEmpty == true && status.activeServerPath != server.path) {
+      return;
+    }
+    if (!_hasExited(status)) {
+      throw const LocalRuntimeServiceException('Stop the server before changing its world.');
+    }
+  }
+
+  static bool _hasExited(LocalServerStatus status) =>
+      const {'idle', 'stopped', 'error'}.contains(status.state);
+
   /// Deletes the server folder and its saved settings. Only allowed while
   /// the server is fully stopped ([ServerPhase.canChangeFiles]); deleting
   /// the files of a running server would crash it and lose the world.
-  Future<ActionResult> deleteServer(BifrostServer server) async {
+  Future<ActionResult> deleteServer(BifrostServer server) =>
+      withWorldOperation(server, () => _deleteServer(server));
+
+  Future<ActionResult> _deleteServer(BifrostServer server) async {
     if (!_latest(server).phase.canChangeFiles) {
       return _blocked(server, 'Stop ${server.name} before deleting it.');
     }
     try {
       if (server.path.trim().isNotEmpty) {
+        await requireWorldIdle(server);
         await _storage.deleteServerDirectory(server.path);
       }
       _sessions.remove(server.path);
@@ -438,6 +481,9 @@ class ServerManagerService extends ChangeNotifier
     if (server.path.trim().isEmpty) {
       return const ActionFailure('This server has no folder.');
     }
+    if (serverByPath(server.path) == null || _worldOperations.contains(server.path)) {
+      return const ActionFailure('Server unavailable or a world operation is in progress.');
+    }
     final ServerPhase phase = _latest(server).phase;
     if (!phase.canStart && !(partOfRestart && phase == ServerPhase.restarting)) {
       return _blocked(server, switch (phase) {
@@ -457,8 +503,6 @@ class ServerManagerService extends ChangeNotifier
 
     _session(server.path).resetForLaunch();
     _lastStartedServerPath = server.path;
-    await _preferences.saveLastStartedServerPath(server.path);
-    _updateNativeNotification(server);
 
     _updateServer(
       server.path,
@@ -468,12 +512,17 @@ class ServerManagerService extends ChangeNotifier
     );
 
     try {
+      await _preferences.saveLastStartedServerPath(server.path);
+      _updateNativeNotification(server);
       final ServerLaunchConfig launchConfig = await _storage.prepareServerLaunch(
         serverPath: server.path,
         memoryLabel: server.memoryLabel,
       );
 
       final int runtimeMajor = _runtimeMajorFor(server);
+      if (_latest(server).phase != ServerPhase.starting) {
+        return const ActionFailure('Server start was cancelled.');
+      }
       final LocalServerStatus status = await _runtime.startServer(
         serverPath: launchConfig.serverDirectory.path,
         jarPath: launchConfig.jarFilePath,
@@ -506,6 +555,9 @@ class ServerManagerService extends ChangeNotifier
       return const ActionFailure('This server has no folder.');
     }
     final ServerPhase phase = _latest(server).phase;
+    if (_worldOperations.contains(server.path) && syncActivity == SyncActivity.uploading) {
+      return const ActionFailure('Wait for the backup to finish before stopping.');
+    }
     if (!phase.canStop && phase != ServerPhase.error) {
       return _blocked(server, switch (phase) {
         ServerPhase.stopping || ServerPhase.restarting =>
@@ -540,6 +592,9 @@ class ServerManagerService extends ChangeNotifier
       return const ActionFailure('This server has no folder.');
     }
     final BifrostServer current = _latest(server);
+    if (_worldOperations.contains(server.path)) {
+      return const ActionFailure('Wait for the current world operation to finish.');
+    }
     if (!current.phase.canRestart) {
       return _blocked(server, '${server.name} can only be restarted while it is running.');
     }
@@ -584,8 +639,11 @@ class ServerManagerService extends ChangeNotifier
   Future<void> _waitForServerIdle() async {
     for (var attempt = 0; attempt < 45; attempt++) {
       final LocalServerStatus status = await _runtime.getServerStatus();
-      if (!status.isBusy) {
+      if (_hasExited(status)) {
         return;
+      }
+      if (status.state == 'running') {
+        throw const LocalRuntimeServiceException('Server is still running.');
       }
       await Future<void>.delayed(const Duration(seconds: 2));
     }
@@ -674,6 +732,37 @@ class ServerManagerService extends ChangeNotifier
 
   @override
   BifrostServer latestServer(BifrostServer server) => _latest(server);
+
+  @override
+  Future<void> confirmSaveCommand(BifrostServer server, String command) async {
+    final status = await _runtime.getServerStatus();
+    if (status.state != 'running' || status.activeServerPath != server.path) {
+      throw const LocalRuntimeServiceException('The selected server is no longer online.');
+    }
+    final offset = (await _runtime.getServerConsoleOutput(0)).totalWritten;
+    final result = await sendServerCommand(
+      server: server,
+      command: command,
+      recordInHistory: false,
+    );
+    if (result.isFailure) throw LocalRuntimeServiceException(result.message);
+    final expected = switch (command) {
+      'save-all flush' => r'(?:Saved the (?:game|world)|Save complete|Flushing complete)',
+      'save-off' => r'(?:Automatic saving is now disabled|Turned off world auto-saving|Saving is already turned off)',
+      'save-on' => r'(?:Automatic saving is now enabled|Turned on world auto-saving|Saving is already turned on)',
+      _ => throw ArgumentError.value(command),
+    };
+    final confirmation = RegExp(
+      r'(?:^|\]:\s*)' + expected + r'[.!]?\s*$',
+      multiLine: true, caseSensitive: false,
+    );
+    for (var i = 0; i < 120; i++) {
+      final delta = await _runtime.getServerConsoleOutput(offset);
+      if (!delta.reset && confirmation.hasMatch(delta.output)) return;
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
+    throw LocalRuntimeServiceException('Server did not confirm $command.');
+  }
 
   @override
   Future<void> waitForServerIdle() => _waitForServerIdle();
@@ -884,7 +973,6 @@ class ServerManagerService extends ChangeNotifier
   /// Sends [command] to the running server's console. Commands typed by the
   /// user are kept in the terminal history; pass [recordInHistory] false for
   /// commands Bifrost sends itself.
-  @override
   Future<ActionResult> sendServerCommand({
     required BifrostServer server,
     required String command,
@@ -921,7 +1009,16 @@ class ServerManagerService extends ChangeNotifier
     return _storage.resolveWorldDirectoryPath(server.path);
   }
 
-  Future<ActionResult> exportWorldBackup(BifrostServer server) async {
+  Future<ActionResult> exportWorldBackup(BifrostServer server) =>
+      withWorldOperation(server, () async {
+        if (!_latest(server).phase.canChangeFiles) {
+          return const ActionFailure('Stop the server before copying its world.');
+        }
+        await requireWorldIdle(server);
+        return _exportWorldBackup(server);
+      });
+
+  Future<ActionResult> _exportWorldBackup(BifrostServer server) async {
     try {
       final String destination = await _storage.exportWorldBackup(server.path);
       return ActionSuccess('World exported to $destination');
@@ -934,11 +1031,12 @@ class ServerManagerService extends ChangeNotifier
   Future<ActionResult> importWorldFromDirectory({
     required BifrostServer server,
     required String sourcePath,
-  }) async {
-    if (server.isOnline || server.isBusy) {
+  }) => withWorldOperation(server, () async {
+    if (!_latest(server).phase.canChangeFiles) {
       return const ActionFailure('Stop the server before uploading a world.');
     }
     try {
+      await requireWorldIdle(server);
       final String? backup = await _storage.importWorldFromDirectory(
         serverPath: server.path,
         sourcePath: sourcePath,
@@ -948,13 +1046,15 @@ class ServerManagerService extends ChangeNotifier
       _updateServer(server.path, runtimeMessage: error.message);
       return ActionFailure(error.message);
     }
-  }
+  });
 
-  Future<ActionResult> regenerateWorld(BifrostServer server) async {
-    if (server.isOnline || server.isBusy) {
+  Future<ActionResult> regenerateWorld(BifrostServer server) =>
+      withWorldOperation(server, () async {
+    if (!_latest(server).phase.canChangeFiles) {
       return const ActionFailure('Stop the server before regenerating the world.');
     }
     try {
+      await requireWorldIdle(server);
       final ({String seed, String? backupPath}) result =
           await _storage.regenerateWorldWithRandomSeed(server.path);
       return ActionSuccess(
@@ -965,7 +1065,7 @@ class ServerManagerService extends ChangeNotifier
       _updateServer(server.path, runtimeMessage: error.message);
       return ActionFailure(error.message);
     }
-  }
+  });
 
   Future<bool> isEulaAccepted(BifrostServer server) async {
     try {

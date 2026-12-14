@@ -6,6 +6,7 @@ import 'package:bifrost/Models/add_server_result.dart';
 import 'package:bifrost/Models/bifrost_server.dart';
 import 'package:bifrost/Models/server_activity.dart';
 import 'package:bifrost/Models/server_phase.dart';
+import 'package:bifrost/Services/Server/drive_sync_coordinator.dart';
 import 'package:bifrost/Services/Server/server_event_notifier.dart';
 import 'package:bifrost/Services/Server/server_keys.dart';
 import 'package:bifrost/Services/Server/server_monitor.dart';
@@ -26,6 +27,14 @@ class FakeRuntime implements LocalRuntimeService {
   final List<String> consoleChunks = <String>[];
   final List<String> calls = <String>[];
   int? lastRuntimeMajor;
+  bool failStop = false;
+  bool failCommand = false;
+
+  @override
+  Future<LocalServerStatus> sendServerCommand(String command) async {
+    if (failCommand) throw const LocalRuntimeServiceException('Command failed.');
+    return status;
+  }
   int _written = 0;
 
   static LocalServerStatus idle() => statusOf('idle', activePath: null);
@@ -80,6 +89,7 @@ class FakeRuntime implements LocalRuntimeService {
   @override
   Future<LocalServerStatus> stopServer() async {
     calls.add('stopServer');
+    if (failStop) throw const LocalRuntimeServiceException('Stop refused.');
     status = statusOf('stopping');
     return status;
   }
@@ -205,6 +215,69 @@ void main() {
   });
 
   tearDown(() => manager.dispose());
+
+  test('only the first simultaneous launch reserves the JVM', () async {
+    final snapshot = server();
+    final first = manager.startServer(snapshot);
+    expect(await manager.startServer(snapshot), isA<ActionFailure>());
+    expect(await first, isA<ActionSuccess>());
+    expect(runtime.calls.where((c) => c == 'startServer'), hasLength(1));
+    expect(await manager.regenerateWorld(snapshot), isA<ActionFailure>());
+    expect((await manager.importWorldFromDirectory(
+      server: snapshot, sourcePath: 'unused',
+    )).message, contains('Stop'));
+  });
+
+  test('world operations exclude start, delete and other mutations until cleanup', () async {
+    final gate = Completer<ActionResult>();
+    final operation = manager.withWorldOperation(server(), () => gate.future);
+    expect(await manager.startServer(server()), isA<ActionFailure>());
+    expect(await manager.deleteServer(server()), isA<ActionFailure>());
+    expect(await manager.regenerateWorld(server()), isA<ActionFailure>());
+    gate.completeError(Exception('disk full'));
+    expect((await operation).message, 'disk full');
+    expect(await manager.startServer(server()), isA<ActionSuccess>());
+  });
+
+  test('a running process is never idle, even after a failed stop', () async {
+    await manager.startServer(server());
+    runtime.status = FakeRuntime.statusOf('running');
+    await manager.monitorTick();
+    await manager.monitorTick();
+    await expectLater(manager.waitForServerIdle(), throwsA(isA<LocalRuntimeServiceException>()));
+    runtime.failStop = true;
+    final result = await manager.downloadAndSyncWorldFromGoogleDrive(server(), 'file');
+    expect(result.message, 'Stop refused.');
+    expect(manager.isSyncing, isFalse);
+    expect((await manager.regenerateWorld(server())).message, contains('Stop'));
+  });
+
+  test('save command acknowledgement must follow the command', () async {
+    runtime.status = FakeRuntime.statusOf('running');
+    runtime.consoleChunks.addAll(['old output', '[Server thread/INFO]: Saved the game\n']);
+    await manager.confirmSaveCommand(server(), 'save-all flush');
+    runtime.failCommand = true;
+    await expectLater(manager.confirmSaveCommand(server(), 'save-off'),
+      throwsA(isA<LocalRuntimeServiceException>()));
+  });
+
+  for (final failed in ['save-off', 'save-all flush', 'snapshot', 'save-on', 'none']) {
+    test('backup restores autosave after $failed', () async {
+      final calls = <String>[];
+      Future<void> step(String name) async {
+        calls.add(name);
+        if (failed == name) throw Exception('failed $name');
+      }
+      final backup = DriveSyncCoordinator.withSavingPaused(step, () => step('snapshot'));
+      if (failed == 'none') {
+        await backup;
+      } else {
+        await expectLater(backup, throwsA(isA<Exception>()));
+      }
+      expect(calls.last, 'save-on');
+      expect(calls.contains('snapshot'), !['save-off', 'save-all flush'].contains(failed));
+    });
+  }
 
   test('loads stored servers as Offline', () {
     expect(manager.isLoadingServers, isFalse);

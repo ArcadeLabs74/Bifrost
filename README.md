@@ -196,7 +196,7 @@ Compiles the complete release version (includes Google Drive sync via Google Pla
 
 ```bash
 flutter pub get
-flutter build apk --release
+flutter build apk --release --target-platform android-arm64
 ```
 Output: `build/app/outputs/flutter-apk/app-release.apk`
 
@@ -209,11 +209,12 @@ F-Droid and privacy-focused Android systems require builds free of proprietary G
 ```powershell
 .\build_foss_release.ps1
 ```
-This automated script applies all FOSS decoupling transforms, compiles the APK, saves it to `build/foss-release/`, and restores the repository state.
+The script uses an isolated copy, runs analysis and tests, and saves the APK to `build/foss-release/`.
 
 #### Option B: Manual Build (Linux / macOS / Windows Bash)
 ```bash
-# 1. Remove proprietary GMS native libraries
+# Work in a disposable clone. These steps change the checkout.
+# 1. Exclude legacy native binaries. Gradle supplies libc++ from the NDK.
 rm -rf android/app/src/main/jniLibs
 
 # 2. Remove Google Sign-In dependencies from pubspec
@@ -228,7 +229,7 @@ sed -i -e '/com.google.gms.google-services/d' android/app/build.gradle.kts andro
 # 5. Clean and compile
 flutter clean
 flutter pub get
-flutter build apk --release
+flutter build apk --release --target-platform android-arm64
 ```
 
 ---

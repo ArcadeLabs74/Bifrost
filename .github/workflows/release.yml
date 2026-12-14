@@ -1,12 +1,54 @@
 name: Build Release
 
 on:
+  pull_request:
   push:
+    branches: [main]
     tags:
       - 'v*'
 
 jobs:
+  checks:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        edition: [standard, foss]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.0'
+          channel: stable
+      - name: Prepare FOSS
+        if: matrix.edition == 'foss'
+        run: |
+          rm -rf android/app/src/main/jniLibs
+          sed -i '/google_sign_in/d' pubspec.yaml
+          cp lib/Services/google_drive_sync_service_foss.dart lib/Services/google_drive_sync_service.dart
+          sed -i '/com.google.gms.google-services/d' android/app/build.gradle.kts android/settings.gradle.kts
+      - name: Verify release sources
+        run: |
+          tar -tJf android/app/src/main/assets/app_runtime/java/jre8/universal.tar.xz > "$RUNNER_TEMP/jre8-files"
+          grep -Fx 'lib/rt.jar' "$RUNNER_TEMP/jre8-files"
+          if grep -q '\.pack$' "$RUNNER_TEMP/jre8-files"; then exit 1; fi
+          flutter pub get
+          flutter analyze --no-pub
+          flutter test --no-pub
+          flutter build apk --release --target-platform android-arm64 --no-pub
+          unzip -Z1 build/app/outputs/flutter-apk/app-release.apk > "$RUNNER_TEMP/apk-files"
+          grep -Fx 'lib/arm64-v8a/libc++_shared.so' "$RUNNER_TEMP/apk-files"
+          grep -Fx 'lib/arm64-v8a/libbifrost_jre_launcher.so' "$RUNNER_TEMP/apk-files"
+          if grep '^lib/' "$RUNNER_TEMP/apk-files" | grep -v '^lib/arm64-v8a/'; then exit 1; fi
+
   build:
+    needs: checks
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -51,12 +93,12 @@ jobs:
         run: |
           flutter clean
           flutter pub get
-          flutter build apk --release
+          flutter build apk --release --target-platform android-arm64
 
       - name: Move Standard APK
         run: |
           mkdir -p release-outputs
-          mv build/app/outputs/flutter-apk/app-release.apk release-outputs/Bifrost-${{ github.ref_name }}.apk
+          mv build/app/outputs/flutter-apk/app-release.apk "release-outputs/Bifrost-$GITHUB_REF_NAME.apk"
 
       # ----------------------------------------------------
       # Build FOSS Version
@@ -72,12 +114,12 @@ jobs:
         run: |
           flutter clean
           flutter pub get
-          flutter build apk --release
+          flutter build apk --release --target-platform android-arm64
 
       - name: Move FOSS APK
         run: |
           mkdir -p release-outputs
-          mv build/app/outputs/flutter-apk/app-release.apk release-outputs/Bifrost-foss-${{ github.ref_name }}.apk
+          mv build/app/outputs/flutter-apk/app-release.apk "release-outputs/Bifrost-foss-$GITHUB_REF_NAME.apk"
 
       # ----------------------------------------------------
       # Create Release and Upload Assets

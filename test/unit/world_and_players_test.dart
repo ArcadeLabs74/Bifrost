@@ -39,6 +39,20 @@ void main() {
     }
   });
 
+  test('failed seed commit restores the original live world', () async {
+    await fileIn('server.properties').delete();
+    await expectLater(storage.regenerateWorldWithRandomSeed(serverDir.path),
+        throwsA(isA<ServerStorageException>()));
+    expect(await fileIn('world/level.dat').readAsString(), 'old');
+  });
+
+  test('regeneration commits a seed and retains a complete backup', () async {
+    final result = await storage.regenerateWorldWithRandomSeed(serverDir.path);
+    expect(await Directory(path.join(serverDir.path, 'world')).exists(), isFalse);
+    expect(await File(path.join(result.backupPath!, 'level.dat')).readAsString(), 'old');
+    expect(await fileIn('server.properties').readAsString(), contains('level-seed=${result.seed}'));
+  });
+
   group('replaceWorld', () {
     test('swaps in a flat world and backs up the old one', () async {
       final String? backup = await storage.replaceWorld(

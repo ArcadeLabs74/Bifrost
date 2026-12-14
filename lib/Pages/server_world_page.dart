@@ -422,16 +422,17 @@ class _WorldPageState extends State<WorldPage> {
                 title: 'Download',
                 subtitle: 'Copy world to backups',
                 icon: Icons.download_rounded,
-                enabled: !_isBusy,
+                enabled: !_isBusy && canChangeWorld,
                 onTap: _exportWorld,
               ),
-              _WorldActionTile(
-                title: 'Google Drive',
-                subtitle: 'Backup world to Drive',
-                icon: Icons.cloud_upload_rounded,
-                enabled: !_isBusy,
-                onTap: () => _openGoogleDriveSync(server),
-              ),
+              if (GoogleDriveSyncService.isAvailable)
+                _WorldActionTile(
+                  title: 'Google Drive',
+                  subtitle: 'Backup world to Drive',
+                  icon: Icons.cloud_upload_rounded,
+                  enabled: !_isBusy,
+                  onTap: () => _openGoogleDriveSync(server),
+                ),
 
               _WorldActionTile(
                 title: 'Upload',
@@ -590,18 +591,19 @@ class _WorldPageState extends State<WorldPage> {
                         _saveDiscordSettings();
                       },
                     ),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Notify on World Sync'),
-                      subtitle: const Text('Sends a message when Google Drive syncs backups.'),
-                      value: _discordNotifyOnSync,
-                      onChanged: (bool value) {
-                        setState(() {
-                          _discordNotifyOnSync = value;
-                        });
-                        _saveDiscordSettings();
-                      },
-                    ),
+                    if (GoogleDriveSyncService.isAvailable)
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Notify on World Sync'),
+                        subtitle: const Text('Sends a message when Google Drive syncs backups.'),
+                        value: _discordNotifyOnSync,
+                        onChanged: (bool value) {
+                          setState(() {
+                            _discordNotifyOnSync = value;
+                          });
+                          _saveDiscordSettings();
+                        },
+                      ),
                     const SizedBox(height: 16),
                     SizedBox(
                       width: double.infinity,

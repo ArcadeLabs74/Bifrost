@@ -63,7 +63,7 @@ flutter test                      # all tests
 flutter test test/unit/console_parser_test.dart
 ```
 
-`.github/workflows/tests.yml` runs `flutter analyze` and `flutter test` on every push and pull request.
+The `checks` matrix in `.github/workflows/release.yml` runs analysis, tests and APK builds for both editions on pull requests, main and version tags.
 
 | File | Covers |
 |---|---|

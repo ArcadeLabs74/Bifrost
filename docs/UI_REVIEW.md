@@ -65,6 +65,7 @@ Grouped by area; most important first within each.
 ### 1. Error states
 
 | Gap | Where | Why it matters | Suggested fix |
+| **Fixed** FOSS offered unavailable Drive actions | World, Settings and server dashboard | Sign-in cannot work in this variant | The service capability now hides these controls. The World page is checked in both builds. |
 |---|---|---|---|
 | **Server-list errors are never shown.** `ServerManagerService.lastErrorMessage` is set but no screen reads it. If loading fails (e.g. storage permission revoked), the home screen says "No servers yet". | `bifrost_dashboard.dart` | Users think their servers were deleted | Show an error state with the message and "Grant access" / "Retry" buttons when `lastErrorMessage != null` |
 | **Raw exception text.** Several places show `error.toString()` or `'Error: ${e.toString()}'` (onboarding, players list loading, Drive page). Users see `ServerStorageException: …` or stack-like text. | onboarding sheet, players page, Drive page | Looks broken, hard to act on | Show `exception.message` and a plain next step |

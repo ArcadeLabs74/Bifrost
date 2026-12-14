@@ -54,6 +54,8 @@ assets/app_runtime/java/
 └── jre25/  …
 ```
 
+The Java 8 universal archive includes ready-to-use JARs, including `lib/rt.jar`. Java 25 needs `libc++_shared.so`, which Gradle supplies from the selected NDK in both editions.
+
 Each runtime is split into an architecture-specific part (`bin-arm64`) and a shared part (`universal`). On first use they are unpacked into app storage. `prepareBundledRuntimeHome` (and the "Test runtime" button, which calls `runJavaVersion`) checks the result: the home folder, the `release` file, `libjli`, `libjvm` and `modules`. These are the flags shown in `LocalRuntimeStatus`.
 
 These archives make up most of the APK's size, and only **arm64-v8a** binaries are bundled.
