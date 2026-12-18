@@ -12,7 +12,7 @@ Full details for every item are in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
 
 ### Changed
 - Redesigned the first-server dashboard, server cards, and Settings overview. Server controls use official Material 3 Expressive springs and respect reduced motion.
-- Updated release CI to Flutter 3.47.9 for the official `material_ui` motion tokens.
+- Updated release CI to Flutter 3.50.3 and Android tooling to Gradle 9.5.0, AGP 9.3.1, and Kotlin 2.4.20.
 - **Live console and status are pushed from the phone's runtime** instead of being asked for twice a second, which means less battery use and faster updates. If push isn't available, the app falls back to polling.
 - **Each server's settings (Drive link, auto-sync, Discord webhook, known players) are now saved in its own folder** as `bifrost_settings.json`, so they move and get deleted with the server. Existing settings are moved over automatically.
 - Updated `archive` (4.x) and Google Sign-In (`google_sign_in` 7.x).

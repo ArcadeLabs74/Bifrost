@@ -3,7 +3,7 @@ import 'package:bifrost/Components/wavy_linear_progress_indicator.dart';
 import 'package:bifrost/Services/file_manager_service.dart';
 import 'package:bifrost/Utils/settings_repository.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:bifrost/Components/material_compat.dart';
 
 class ServerCard extends StatefulWidget {
   const ServerCard({

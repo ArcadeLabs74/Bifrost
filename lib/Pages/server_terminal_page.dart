@@ -5,7 +5,7 @@ import 'package:bifrost/Components/server_navigation_drawer.dart';
 import 'package:bifrost/Models/bifrost_server.dart';
 import 'package:bifrost/Services/Server/console_parser.dart';
 import 'package:bifrost/Services/server_manager_service.dart';
-import 'package:flutter/material.dart';
+import 'package:bifrost/Components/material_compat.dart';
 import 'package:flutter/services.dart';
 
 class TerminalPage extends StatefulWidget {

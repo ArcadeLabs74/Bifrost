@@ -17,7 +17,7 @@ import 'package:bifrost/Services/server_manager_service.dart';
 import 'package:bifrost/Services/google_drive_sync_service.dart';
 import 'package:bifrost/Utils/error_text.dart';
 import 'package:bifrost/Utils/settings_repository.dart';
-import 'package:flutter/material.dart';
+import 'package:bifrost/Components/material_compat.dart';
 import 'package:flutter/services.dart';
 import 'package:googleapis/drive/v3.dart' as drive;
 

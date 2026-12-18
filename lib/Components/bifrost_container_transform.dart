@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:bifrost/Utils/settings_repository.dart';
-import 'package:flutter/material.dart';
+import 'package:bifrost/Components/material_compat.dart';
 
 /// A reusable component that implements a premium Material 3 container transform
 /// morph transition between a closed widget and an open widget.

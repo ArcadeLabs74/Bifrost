@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:bifrost/Components/material_compat.dart';
 
 abstract class AppColors {
   static const Color primary = Color(0xFF52A435);          // main actions, buttons

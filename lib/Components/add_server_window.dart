@@ -9,7 +9,7 @@ import 'package:bifrost/Services/device_service.dart';
 import 'package:bifrost/Services/paper_jar_service.dart';
 import 'package:bifrost/Services/vanilla_jar_service.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:bifrost/Components/material_compat.dart';
 import 'package:flutter/services.dart';
 
 class AddServerWindow extends StatefulWidget {

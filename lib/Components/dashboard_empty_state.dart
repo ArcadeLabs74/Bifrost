@@ -1,5 +1,5 @@
 import 'package:bifrost/Components/bifrost_spring_reveal.dart';
-import 'package:flutter/material.dart';
+import 'package:bifrost/Components/material_compat.dart';
 
 class DashboardEmptyState extends StatelessWidget {
   const DashboardEmptyState({super.key});

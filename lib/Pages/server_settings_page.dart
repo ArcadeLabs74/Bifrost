@@ -7,7 +7,7 @@ import 'package:bifrost/Models/bifrost_server.dart';
 import 'package:bifrost/Services/server_manager_service.dart';
 import 'package:bifrost/Utils/server_properties_helper.dart';
 import 'package:bifrost/Utils/settings_repository.dart';
-import 'package:flutter/material.dart';
+import 'package:bifrost/Components/material_compat.dart';
 
 part 'server_settings_page/fields.dart';
 

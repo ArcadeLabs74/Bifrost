@@ -3,7 +3,7 @@ import 'package:bifrost/Services/battery_optimization_service.dart';
 import 'package:bifrost/Services/device_service.dart';
 import 'package:bifrost/Services/server_storage_service.dart';
 import 'package:bifrost/Utils/settings_repository.dart';
-import 'package:flutter/material.dart';
+import 'package:bifrost/Components/material_compat.dart';
 
 class OnboardingBottomSheet extends StatefulWidget {
   const OnboardingBottomSheet({super.key});

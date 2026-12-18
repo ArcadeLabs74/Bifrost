@@ -1,5 +1,5 @@
 import 'package:bifrost/Components/bifrost_bounce.dart';
-import 'package:flutter/material.dart';
+import 'package:bifrost/Components/material_compat.dart';
 
 class PlayerProfileCard extends StatelessWidget {
   const PlayerProfileCard({

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:bifrost/Components/material_compat.dart';
 import 'package:bifrost/Utils/app_colors.dart';
 
 /// The contract representing a modular theme in Bifrost.

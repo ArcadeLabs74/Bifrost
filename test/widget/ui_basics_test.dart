@@ -2,7 +2,7 @@ import 'package:bifrost/Components/action_result_snack_bar.dart';
 import 'package:bifrost/Components/readable_width.dart';
 import 'package:bifrost/Components/theme.dart';
 import 'package:bifrost/Models/action_result.dart';
-import 'package:flutter/material.dart';
+import 'package:bifrost/Components/material_compat.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

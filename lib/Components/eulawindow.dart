@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:bifrost/Components/material_compat.dart';
 
 Future<bool?> showEulaWindow(BuildContext context) {
   return showDialog<bool>(

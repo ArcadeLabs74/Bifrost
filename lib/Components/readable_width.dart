@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:bifrost/Components/material_compat.dart';
 
 /// Centres [child] and limits its width on large screens (tablets,
 /// foldables, landscape), so cards and text don't stretch edge to edge.

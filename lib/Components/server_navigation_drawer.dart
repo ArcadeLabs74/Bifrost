@@ -1,5 +1,5 @@
 import 'package:bifrost/Models/bifrost_server.dart';
-import 'package:flutter/material.dart';
+import 'package:bifrost/Components/material_compat.dart';
 
 class ServerRoutes {
   const ServerRoutes._();

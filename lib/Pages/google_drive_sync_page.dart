@@ -5,7 +5,7 @@ import 'package:bifrost/Components/readable_width.dart';
 import 'package:bifrost/Components/action_result_snack_bar.dart';
 import 'package:bifrost/Components/inline_error_panel.dart';
 import 'package:bifrost/Models/action_result.dart';
-import 'package:flutter/material.dart';
+import 'package:bifrost/Components/material_compat.dart';
 import 'package:bifrost/Services/device_service.dart';
 import 'package:bifrost/Models/bifrost_server.dart';
 import 'package:bifrost/Services/Server/server_preferences.dart';

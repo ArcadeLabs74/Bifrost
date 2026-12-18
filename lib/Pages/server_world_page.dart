@@ -13,7 +13,7 @@ import 'package:bifrost/Services/file_manager_service.dart';
 import 'package:bifrost/Services/server_manager_service.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:bifrost/Components/material_compat.dart';
 import 'package:bifrost/Services/google_drive_sync_service.dart';
 import 'package:bifrost/Services/discord_webhook_service.dart';
 import 'package:bifrost/Utils/settings_repository.dart';

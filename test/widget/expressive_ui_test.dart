@@ -3,7 +3,7 @@ import 'package:bifrost/Components/dashboard_empty_state.dart';
 import 'package:bifrost/Components/material_expressive_button.dart';
 import 'package:bifrost/Components/theme.dart';
 import 'package:bifrost/Utils/settings_repository.dart';
-import 'package:flutter/material.dart';
+import 'package:bifrost/Components/material_compat.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

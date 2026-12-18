@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:bifrost/Components/material_compat.dart';
 
 /// Pairs tiles when their text has room, and lets each tile grow vertically.
 class ResponsiveTileGroup extends StatelessWidget {

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:bifrost/Components/material_compat.dart';
 
 /// Keeps a failure and its recovery action together in the affected section.
 class InlineErrorPanel extends StatelessWidget {

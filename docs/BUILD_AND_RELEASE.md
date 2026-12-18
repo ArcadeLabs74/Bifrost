@@ -14,11 +14,16 @@
 
 | Tool | Version |
 |---|---|
-| Flutter | stable. CI pins **3.47.9** (`.github/workflows/release.yml`), and F-Droid reads the same value |
+| Flutter | stable. CI pins **3.50.3** (`.github/workflows/release.yml`), and F-Droid reads the same value |
 | Dart SDK | `^3.13.0` (from `pubspec.yaml`) |
-| Java (for Gradle) | 17 |
+| Java (for Gradle) | 17 or later; CI uses 17 |
+| Gradle wrapper | 9.5.0 (checksum pinned in `gradle-wrapper.properties`) |
+| Android Gradle Plugin | 9.3.1 |
+| Kotlin Gradle Plugin | 2.4.20 |
 | Android SDK + NDK | NDK version comes from Flutter (`flutter.ndkVersion`); CMake 3.22.1+ for `jre_launcher.c` |
 | Device | Android, **arm64-v8a** (only arm64 runtimes are bundled) |
+
+Flutter 3.50 requires newer Android build tooling. Bifrost keeps Flutter’s [legacy Kotlin and Android DSL compatibility settings](https://docs.flutter.dev/release/breaking-changes/android-build-tool-minimum-versions) for this upgrade. The Gradle daemon runs on Java 17 or later, while Java and Kotlin source still target JVM 11. Existing framework Material imports go through `material_compat.dart` until a separate UI-library migration; the Flutter analyzer remains strict.
 
 ---
 
@@ -78,7 +83,7 @@ Both editions use the NDK copy of `libc++_shared.so` for Java 25. Java 8 ships w
 
 `.github/workflows/release.yml` runs when a tag matching `v*` is pushed:
 
-1. Sets up Java 17 (Temurin) and Flutter 3.47.9.
+1. Sets up Java 17 (Temurin) and Flutter 3.50.3.
 2. Decodes the keystore from the `KEYSTORE_BASE64` secret and writes `key.properties` from `KEYSTORE_PASSWORD`, `KEY_PASSWORD` and `KEY_ALIAS`.
 3. Builds the standard APK → `Bifrost-<tag>.apk`.
 4. Applies the FOSS edits above and builds again → `Bifrost-foss-<tag>.apk`.

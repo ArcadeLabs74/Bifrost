@@ -1,5 +1,5 @@
 import 'package:bifrost/Models/action_result.dart';
-import 'package:flutter/material.dart';
+import 'package:bifrost/Components/material_compat.dart';
 
 /// Shows [result] in a snackbar, replacing any snackbar already shown.
 /// Failures use the theme's error colours so they stand out.

@@ -12,7 +12,7 @@ import 'package:bifrost/Pages/server_terminal_page.dart';
 import 'package:bifrost/Pages/server_world_page.dart';
 import 'package:bifrost/Services/google_drive_sync_service.dart';
 import 'package:bifrost/Services/server_manager_service.dart';
-import 'package:flutter/material.dart';
+import 'package:bifrost/Components/material_compat.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:googleapis/drive/v3.dart' as drive;

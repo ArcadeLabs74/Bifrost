@@ -8,7 +8,7 @@ import 'package:bifrost/Models/bifrost_server.dart';
 import 'package:bifrost/Models/player_record.dart';
 import 'package:bifrost/Services/server_manager_service.dart';
 import 'package:bifrost/Services/server_storage_service.dart';
-import 'package:flutter/material.dart';
+import 'package:bifrost/Components/material_compat.dart';
 
 part 'server_players_page/sections.dart';
 part 'server_players_page/player_access_list_page.dart';

@@ -1,5 +1,5 @@
 import 'package:bifrost/Utils/settings_repository.dart';
-import 'package:flutter/material.dart';
+import 'package:bifrost/Components/material_compat.dart';
 import 'package:flutter/services.dart';
 
 class BifrostBounce extends StatefulWidget {

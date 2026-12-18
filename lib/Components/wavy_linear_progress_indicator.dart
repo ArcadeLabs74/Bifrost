@@ -1,5 +1,5 @@
 import 'dart:math' as math;
-import 'package:flutter/material.dart';
+import 'package:bifrost/Components/material_compat.dart';
 
 class WavyLinearProgressIndicator extends StatefulWidget {
   const WavyLinearProgressIndicator({
