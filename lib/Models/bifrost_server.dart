@@ -11,11 +11,10 @@ class BifrostServer {
     required this.path,
     String? id,
     this.phase = ServerPhase.offline,
-    String? consoleLabel,
+    this._consoleLabel,
     this.runtimeMessage,
     this.isTestingRuntime = false,
-  }) : _consoleLabel = consoleLabel,
-       id = id ?? path;
+  }) : id = id ?? path;
 
   final String name;
   final String version;

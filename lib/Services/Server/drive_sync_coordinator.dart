@@ -47,16 +47,12 @@ abstract interface class DriveSyncHost {
 /// changes, so pages keep using `serverManager.isSyncing`.
 class DriveSyncCoordinator extends ChangeNotifier {
   DriveSyncCoordinator({
-    required DriveSyncHost host,
-    required ServerStorageService storage,
-    required ServerPreferences preferences,
-    required ServerEventNotifier events,
+    required this._host,
+    required this._storage,
+    required this._preferences,
+    required this._events,
     required GoogleDriveSyncService Function() drive,
-  }) : _host = host,
-       _storage = storage,
-       _preferences = preferences,
-       _events = events,
-       _driveProvider = drive;
+  }) : _driveProvider = drive;
 
   final DriveSyncHost _host;
   final ServerStorageService _storage;

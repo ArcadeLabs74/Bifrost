@@ -28,12 +28,10 @@ class _PreferencesSection extends StatelessWidget {
         theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant) ??
         TextStyle(fontSize: 12, color: colors.onSurfaceVariant);
 
-    return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.5)),
-      ),
+    final bool largeText = MediaQuery.textScalerOf(context).scale(14) >= 21;
+
+    return Card.filled(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
       color: colors.surfaceContainerLow,
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -41,19 +39,35 @@ class _PreferencesSection extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Row(
-              children: [
-                Icon(Icons.tune_rounded, color: colors.primary, size: 20),
-                const SizedBox(width: 8),
-                Text('Application Preferences', style: mainHeaderStyle),
+              children: <Widget>[
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.primaryContainer,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: SizedBox.square(
+                    dimension: 44,
+                    child: Icon(
+                      Icons.palette_outlined,
+                      color: colors.onPrimaryContainer,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text('Appearance & motion', style: mainHeaderStyle),
+                ),
               ],
             ),
             const SizedBox(height: 16),
-            Text('UI Behavior', style: subheadingStyle),
-            const SizedBox(height: 4),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               dense: true,
               title: Text('Disable animations', style: subheadingStyle),
+              subtitle: Text(
+                'Reduce movement in screen transitions and controls.',
+                style: subtextStyle,
+              ),
               value: state._disableAnimations,
               onChanged: (bool value) {
                 state._update(() {
@@ -89,6 +103,7 @@ class _PreferencesSection extends StatelessWidget {
                 Expanded(
                   child: DropdownButtonFormField<String>(
                     initialValue: state._appTheme,
+                    isExpanded: true,
                     decoration: const InputDecoration(
                       isDense: true,
                       contentPadding: EdgeInsets.symmetric(
@@ -147,6 +162,7 @@ class _PreferencesSection extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             SegmentedButton<String>(
+              direction: largeText ? Axis.vertical : Axis.horizontal,
               showSelectedIcon: false,
               segments: const <ButtonSegment<String>>[
                 ButtonSegment<String>(

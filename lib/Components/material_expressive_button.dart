@@ -1,6 +1,8 @@
+import 'package:bifrost/Utils/settings_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart' show Springs;
 
 class MaterialExpressiveButton extends StatefulWidget {
   const MaterialExpressiveButton({
@@ -50,51 +52,19 @@ class _MaterialExpressiveButtonState extends State<MaterialExpressiveButton>
   late final AnimationController _siblingController;
 
   bool _isPressed = false;
-  DateTime? _pressStartTime;
   bool _isFocused = false;
-
-  // Material 3 Expressive spring physics parameters:
-  // _pressSpring: Stiff and highly damped for immediate physical response on touch down
-  static final SpringDescription _pressSpring = SpringDescription.withDampingRatio(
-    mass: 1.0,
-    stiffness: 500.0,
-    ratio: 0.9,
-  );
-
-  // _releaseSpring: Underdamped for a playful elastic bounce on touch release
-  static final SpringDescription _releaseSpring = SpringDescription.withDampingRatio(
-    mass: 1.0,
-    stiffness: 350.0,
-    ratio: 0.55,
-  );
-
-  // _activeSpring: Smooth transition when toggling active state (e.g. server status changes)
-  static final SpringDescription _activeSpring = SpringDescription.withDampingRatio(
-    mass: 1.0,
-    stiffness: 300.0,
-    ratio: 0.6,
-  );
-
-  // _siblingSpring: Smooth physics spring for adjacent button push/pull shifting
-  static final SpringDescription _siblingSpring = SpringDescription.withDampingRatio(
-    mass: 1.0,
-    stiffness: 300.0,
-    ratio: 0.6,
-  );
+  bool _reduceMotion = false;
+  bool _syncing = false;
 
   @override
   void initState() {
     super.initState();
-    _pressController = AnimationController.unbounded(
-      vsync: this,
-      value: 0.0,
-    )..addListener(_update);
-
+    _pressController = AnimationController.unbounded(vsync: this)
+      ..addListener(_update);
     _activeController = AnimationController.unbounded(
       vsync: this,
       value: widget.isActive ? 1.0 : 0.0,
-    )..addListener(_update);
-
+    )..addListener(_updateActive);
     _siblingController = AnimationController.unbounded(
       vsync: this,
       value: widget.siblingDirection,
@@ -102,26 +72,79 @@ class _MaterialExpressiveButtonState extends State<MaterialExpressiveButton>
   }
 
   void _update() {
-    if (mounted) {
-      setState(() {});
-      widget.onActiveProgressChanged?.call(_activeController.value);
+    if (!_syncing) setState(() {});
+  }
+
+  void _updateActive() {
+    _update();
+    if (!_syncing) {
+      widget.onActiveProgressChanged?.call(
+        _activeController.value.clamp(0.0, 1.0),
+      );
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncMotionPreference();
+  }
+
+  void _syncMotionPreference() {
+    final bool reduceMotion =
+        AppSettings.disableAnimations ||
+        MediaQuery.disableAnimationsOf(context);
+    if (reduceMotion && !_reduceMotion) {
+      _syncing = true;
+      _pressController.value = _isPressed ? 1.0 : 0.0;
+      _activeController.value = widget.isActive ? 1.0 : 0.0;
+      _siblingController.value = 0.0;
+      _syncing = false;
+      _reportSettledActive();
+    }
+    _reduceMotion = reduceMotion;
+  }
+
+  void _reportSettledActive() {
+    // didUpdateWidget can run during the parent's build; don't notify it
+    // synchronously when a spring is skipped.
+    if (widget.onActiveProgressChanged == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _reduceMotion) {
+        widget.onActiveProgressChanged?.call(_activeController.value);
+      }
+    });
   }
 
   @override
   void didUpdateWidget(MaterialExpressiveButton oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _syncMotionPreference();
     if (oldWidget.isActive != widget.isActive) {
-      _animateActiveTo(widget.isActive ? 1.0 : 0.0);
-    }
-    if (oldWidget.siblingDirection != widget.siblingDirection) {
-      debugPrint('MaterialExpressiveButton: siblingDirection changed from ${oldWidget.siblingDirection} to ${widget.siblingDirection}');
-      _animateSiblingTo(widget.siblingDirection);
-    }
-    if (oldWidget.onPressed != null && widget.onPressed == null) {
-      if (_isPressed) {
-        _releasePress();
+      final double target = widget.isActive ? 1.0 : 0.0;
+      if (_reduceMotion) {
+        _syncing = true;
+        _activeController.value = target;
+        _syncing = false;
+        _reportSettledActive();
+      } else {
+        _springTo(_activeController, target, Springs.standardDefaultSpatial);
       }
+    }
+    if (!_reduceMotion &&
+        oldWidget.siblingDirection != widget.siblingDirection) {
+      _springTo(
+        _siblingController,
+        widget.siblingDirection,
+        Springs.standardFastSpatial,
+      );
+    }
+    if (oldWidget.onPressed != null && widget.onPressed == null && _isPressed) {
+      _isPressed = false;
+      _animatePressTo(0);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_isPressed) widget.onPressStateChanged?.call(false);
+      });
     }
   }
 
@@ -133,45 +156,40 @@ class _MaterialExpressiveButtonState extends State<MaterialExpressiveButton>
     super.dispose();
   }
 
+  void _springTo(
+    AnimationController controller,
+    double target,
+    SpringDescription spring,
+  ) {
+    controller.animateWith(
+      SpringSimulation(
+        spring,
+        controller.value,
+        target,
+        controller.velocity,
+        snapToEnd: true,
+      ),
+    );
+  }
+
   void _animatePressTo(double target) {
-    final spring = target == 1.0 ? _pressSpring : _releaseSpring;
-    final simulation = SpringSimulation(
-      spring,
-      _pressController.value,
+    if (_reduceMotion) {
+      _syncing = true;
+      _pressController.value = target;
+      _syncing = false;
+      return;
+    }
+    _springTo(
+      _pressController,
       target,
-      0.0,
+      target == 1 ? Springs.standardFastSpatial : Springs.expressiveFastSpatial,
     );
-    _pressController.animateWith(simulation);
-  }
-
-  void _animateActiveTo(double target) {
-    final simulation = SpringSimulation(
-      _activeSpring,
-      _activeController.value,
-      target,
-      0.0,
-    );
-    _activeController.animateWith(simulation);
-  }
-
-  void _animateSiblingTo(double target) {
-    debugPrint('MaterialExpressiveButton: Animating sibling to $target');
-    final simulation = SpringSimulation(
-      _siblingSpring,
-      _siblingController.value,
-      target,
-      0.0,
-    );
-    _siblingController.animateWith(simulation);
   }
 
   void _handleTapDown(TapDownDetails details) {
     HapticFeedback.lightImpact();
-    _pressStartTime = DateTime.now();
-    setState(() {
-      _isPressed = true;
-    });
-    widget.onPressStateChanged?.call(true);
+    setState(() => _isPressed = true);
+    if (!_reduceMotion) widget.onPressStateChanged?.call(true);
     _animatePressTo(1.0);
   }
 
@@ -184,33 +202,10 @@ class _MaterialExpressiveButtonState extends State<MaterialExpressiveButton>
   }
 
   void _releasePress() {
-    setState(() {
-      _isPressed = false;
-    });
-
-    if (_pressStartTime == null) {
-      widget.onPressStateChanged?.call(false);
-      _animatePressTo(0.0);
-      return;
-    }
-
-    final duration = DateTime.now().difference(_pressStartTime!);
-    const minPressDuration = Duration(milliseconds: 300);
-
-    if (duration < minPressDuration) {
-      final delay = minPressDuration - duration;
-      Future.delayed(delay, () {
-        if (mounted) {
-          widget.onPressStateChanged?.call(false);
-          if (!_isPressed) {
-            _animatePressTo(0.0);
-          }
-        }
-      });
-    } else {
-      widget.onPressStateChanged?.call(false);
-      _animatePressTo(0.0);
-    }
+    if (!_isPressed) return;
+    setState(() => _isPressed = false);
+    widget.onPressStateChanged?.call(false);
+    _animatePressTo(0.0);
   }
 
   @override
@@ -227,25 +222,31 @@ class _MaterialExpressiveButtonState extends State<MaterialExpressiveButton>
         ? colors.onSurface.withValues(alpha: 0.38)
         : (_isPressed ? widget.pressedForegroundColor : widget.foregroundColor);
 
-    const Duration colorAnimationDuration = Duration(milliseconds: 200);
+    final Duration colorAnimationDuration = _reduceMotion
+        ? Duration.zero
+        : const Duration(milliseconds: 200);
     const Curve colorAnimationCurve = Curves.easeOutCubic;
 
     // Scale calculation: idle = 1.0, pressed = 0.94, sibling pressed = 0.96
-    final double scale = 1.0 - (_pressController.value * 0.06) - (_siblingController.value.abs() * 0.04);
+    final double scale = _reduceMotion
+        ? 1.0
+        : 1.0 -
+              (_pressController.value * 0.06) -
+              (_siblingController.value.abs() * 0.04);
 
     // Border radius calculation: idle = 12.0, active/pressed = 28.0 (pill shape)
     // Sibling press adds a subtle roundness increase (up to 18.0)
-    final double radiusProgress = (_activeController.value + _pressController.value).clamp(0.0, 1.0);
-    final double radius = 12.0 + (radiusProgress * 16.0) + (_siblingController.value.abs() * 6.0);
+    final double radiusProgress =
+        (_activeController.value + _pressController.value).clamp(0.0, 1.0);
+    final double radius =
+        12.0 + (radiusProgress * 16.0) + (_siblingController.value.abs() * 6.0);
 
     // Horizontal translation: shift away from pressed sibling (12 pixels max)
     final double translationX = _siblingController.value * 12.0;
 
     final double activeProgress = _activeController.value.clamp(0.0, 1.0);
     final double horizontalPadding = widget.label != null
-        ? (widget.hideLabelWhenInactive
-            ? 10.0 + (activeProgress * 6.0)
-            : 16.0)
+        ? (widget.hideLabelWhenInactive ? 10.0 + (activeProgress * 6.0) : 16.0)
         : 10.0;
 
     final Widget? animatedLabel;
@@ -319,43 +320,44 @@ class _MaterialExpressiveButtonState extends State<MaterialExpressiveButton>
             duration: colorAnimationDuration,
             curve: colorAnimationCurve,
             tween: ColorTween(end: currentFgColor),
-            builder: (BuildContext context, Color? animatedFgColor, Widget? child) {
-              return Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: widget.onPressed,
-                  onTapDown: isEnabled ? _handleTapDown : null,
-                  onTapCancel: isEnabled ? _handleTapCancel : null,
-                  onTapUp: isEnabled ? _handleTapUp : null,
-                  onFocusChange: (bool focused) {
-                    setState(() {
-                      _isFocused = focused;
-                    });
-                  },
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: horizontalPadding,
-                      vertical: 10,
-                    ),
-                    child: IconTheme(
-                      data: IconThemeData(
-                        color: animatedFgColor,
-                        size: widget.label != null ? 18 : 20,
-                      ),
-                      child: DefaultTextStyle(
-                        style: theme.textTheme.labelLarge!.copyWith(
-                          color: animatedFgColor,
-                          fontWeight: FontWeight.w600,
-                          overflow: TextOverflow.ellipsis,
+            builder:
+                (BuildContext context, Color? animatedFgColor, Widget? child) {
+                  return Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: widget.onPressed,
+                      onTapDown: isEnabled ? _handleTapDown : null,
+                      onTapCancel: isEnabled ? _handleTapCancel : null,
+                      onTapUp: isEnabled ? _handleTapUp : null,
+                      onFocusChange: (bool focused) {
+                        setState(() {
+                          _isFocused = focused;
+                        });
+                      },
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: horizontalPadding,
+                          vertical: 10,
                         ),
-                        maxLines: 1,
-                        child: buttonContent,
+                        child: IconTheme(
+                          data: IconThemeData(
+                            color: animatedFgColor,
+                            size: widget.label != null ? 18 : 20,
+                          ),
+                          child: DefaultTextStyle(
+                            style: theme.textTheme.labelLarge!.copyWith(
+                              color: animatedFgColor,
+                              fontWeight: FontWeight.w600,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            maxLines: 1,
+                            child: buttonContent,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
-              );
-            },
+                  );
+                },
           ),
         ),
       ),
@@ -376,13 +378,11 @@ class _MaterialExpressiveButtonState extends State<MaterialExpressiveButton>
     );
 
     if (widget.tooltip != null) {
-      result = Tooltip(
-        message: widget.tooltip!,
-        child: result,
-      );
+      result = Tooltip(message: widget.tooltip!, child: result);
     }
 
-    final String? semanticsLabel = widget.tooltip ??
+    final String? semanticsLabel =
+        widget.tooltip ??
         (widget.label is Text ? (widget.label as Text).data : null);
 
     result = Semantics(

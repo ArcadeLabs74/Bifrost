@@ -13,12 +13,10 @@ import 'package:flutter/foundation.dart';
 /// about it.
 class ServerCreator extends ChangeNotifier {
   ServerCreator({
-    required ServerStorageService storage,
-    required ServerJarProvider vanillaJarProvider,
-    required ServerJarProvider paperJarProvider,
-  }) : _storage = storage,
-       _vanillaJarProvider = vanillaJarProvider,
-       _paperJarProvider = paperJarProvider;
+    required this._storage,
+    required this._vanillaJarProvider,
+    required this._paperJarProvider,
+  });
 
   final ServerStorageService _storage;
   final ServerJarProvider _vanillaJarProvider;

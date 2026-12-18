@@ -14,8 +14,8 @@
 
 | Tool | Version |
 |---|---|
-| Flutter | stable. CI pins **3.44.0** (`.github/workflows/release.yml`), and F-Droid reads the same value |
-| Dart SDK | `^3.9.2` (from `pubspec.yaml`) |
+| Flutter | stable. CI pins **3.47.9** (`.github/workflows/release.yml`), and F-Droid reads the same value |
+| Dart SDK | `^3.13.0` (from `pubspec.yaml`) |
 | Java (for Gradle) | 17 |
 | Android SDK + NDK | NDK version comes from Flutter (`flutter.ndkVersion`); CMake 3.22.1+ for `jre_launcher.c` |
 | Device | Android, **arm64-v8a** (only arm64 runtimes are bundled) |
@@ -78,7 +78,7 @@ Both editions use the NDK copy of `libc++_shared.so` for Java 25. Java 8 ships w
 
 `.github/workflows/release.yml` runs when a tag matching `v*` is pushed:
 
-1. Sets up Java 17 (Temurin) and Flutter 3.44.0.
+1. Sets up Java 17 (Temurin) and Flutter 3.47.9.
 2. Decodes the keystore from the `KEYSTORE_BASE64` secret and writes `key.properties` from `KEYSTORE_PASSWORD`, `KEY_PASSWORD` and `KEY_ALIAS`.
 3. Builds the standard APK → `Bifrost-<tag>.apk`.
 4. Applies the FOSS edits above and builds again → `Bifrost-foss-<tag>.apk`.

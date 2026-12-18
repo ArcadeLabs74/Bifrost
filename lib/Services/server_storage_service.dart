@@ -58,16 +58,12 @@ class ServerLaunchConfig {
 
 class ServerStorageService {
   const ServerStorageService({
-    SettingsRepository settingsRepository = const SettingsRepository(),
-    StorageAccessService storageAccessService = const StorageAccessService(),
-    ServerPropertiesStore properties = const ServerPropertiesStore(),
-    WorldStore worlds = const WorldStore(),
-    PlayerListStore players = const PlayerListStore(),
-  }) : _settingsRepository = settingsRepository,
-       _storageAccessService = storageAccessService,
-       _properties = properties,
-       _worlds = worlds,
-       _players = players;
+    this._settingsRepository = const SettingsRepository(),
+    this._storageAccessService = const StorageAccessService(),
+    this._properties = const ServerPropertiesStore(),
+    this._worlds = const WorldStore(),
+    this._players = const PlayerListStore(),
+  });
 
   final SettingsRepository _settingsRepository;
   final StorageAccessService _storageAccessService;

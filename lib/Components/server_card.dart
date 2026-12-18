@@ -116,8 +116,14 @@ class _ServerCardState extends State<ServerCard> {
       scale: _scale,
       duration: AppSettings.disableAnimations ? Duration.zero : const Duration(milliseconds: 200),
       curve: Curves.easeOutBack,
-      child: Card(
-        elevation: 3.0,
+      child: Card.filled(
+        color: colors.surfaceContainerLow,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(28),
+          side: BorderSide(
+            color: widget.isOnline ? colors.primary : colors.outlineVariant,
+          ),
+        ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: widget.onOpenDashboard,
@@ -138,7 +144,12 @@ class _ServerCardState extends State<ServerCard> {
                         color: widget.isOnline
                             ? colors.primaryContainer
                             : colors.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: const BorderRadiusDirectional.only(
+                          topStart: Radius.circular(16),
+                          topEnd: Radius.circular(10),
+                          bottomStart: Radius.circular(10),
+                          bottomEnd: Radius.circular(16),
+                        ),
                       ),
                       child: Icon(
                         Icons.storage_rounded,
@@ -155,7 +166,7 @@ class _ServerCardState extends State<ServerCard> {
                         children: <Widget>[
                           Text(
                             widget.name,
-                            style: theme.textTheme.titleMedium?.copyWith(
+                            style: theme.textTheme.titleLarge?.copyWith(
                                 fontWeight: FontWeight.w800,
                             ),
                           ),

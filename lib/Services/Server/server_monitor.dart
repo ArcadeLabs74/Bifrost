@@ -50,12 +50,11 @@ abstract interface class ServerMonitorHost {
 /// starting, running or stopping, or after an error.
 class ServerMonitor {
   ServerMonitor({
-    required LocalRuntimeService runtime,
-    required ServerMonitorHost host,
+    required this._runtime,
+    required this._host,
     this.mode = MonitorMode.push,
     this.interval = const Duration(seconds: 1),
-  }) : _runtime = runtime,
-       _host = host;
+  });
 
   final LocalRuntimeService _runtime;
   final ServerMonitorHost _host;

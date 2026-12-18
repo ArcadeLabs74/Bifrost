@@ -1,3 +1,4 @@
+import 'package:bifrost/Components/dashboard_empty_state.dart';
 import 'package:bifrost/Components/readable_width.dart';
 import 'package:bifrost/Models/server_phase.dart';
 import 'package:bifrost/Components/action_result_snack_bar.dart';
@@ -255,8 +256,9 @@ class _HomePageState extends State<HomePage>
                 }
 
                 if (_serverManager.servers.isEmpty && !_serverManager.isCreatingServer) {
-                  return SliverFillRemaining(
-                    child: _EmptyState(colors: colors, theme: theme),
+                  return const SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: DashboardEmptyState(),
                   );
                 }
   
@@ -399,55 +401,6 @@ class _HomePageState extends State<HomePage>
             },
           );
         },
-      ),
-    );
-  }
-}
-
-class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.colors, required this.theme});
-
-  final ColorScheme colors;
-  final ThemeData theme;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Container(
-              width: 80,
-              height: 80,
-              decoration: BoxDecoration(
-                color: colors.surfaceContainerHighest,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.dns_rounded,
-                size: 40,
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 20),
-            Text(
-              'No servers yet',
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Tap the button below to create your first Minecraft server.',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

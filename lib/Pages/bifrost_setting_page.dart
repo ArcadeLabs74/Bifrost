@@ -1,3 +1,4 @@
+import 'package:bifrost/Components/bifrost_spring_reveal.dart';
 import 'package:bifrost/Components/readable_width.dart';
 import 'package:bifrost/Models/action_result.dart';
 import 'package:bifrost/Utils/error_text.dart';
@@ -373,6 +374,9 @@ class _SettingsPageState extends State<SettingsPage>
           : ListView(
               padding: const EdgeInsets.all(16),
               children: <Widget>[
+                const BifrostSpringReveal(child: _SettingsIntro()),
+                const SizedBox(height: 16),
+
                 // ---- SECTION 1: System & Permissions ----
                 _stagger(0, _PermissionsSection(state: this)),
                 const SizedBox(height: 12),
@@ -393,3 +397,45 @@ class _SettingsPageState extends State<SettingsPage>
   }
 }
 
+
+class _SettingsIntro extends StatelessWidget {
+  const _SettingsIntro();
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
+    return Card.filled(
+      margin: EdgeInsets.zero,
+      color: colors.secondaryContainer,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Icon(Icons.tune_rounded, color: colors.onSecondaryContainer),
+            const SizedBox(height: 12),
+            Semantics(
+              header: true,
+              child: Text(
+                'Make Bifrost yours',
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  color: colors.onSecondaryContainer,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Manage device access, server storage, and how Bifrost looks.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSecondaryContainer,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

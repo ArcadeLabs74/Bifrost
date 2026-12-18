@@ -16,10 +16,9 @@ import 'package:flutter/foundation.dart';
 /// without network calls, inject a subclass that overrides these methods.
 class ServerEventNotifier {
   const ServerEventNotifier({
-    SettingsRepository settingsRepository = const SettingsRepository(),
+    this._settingsRepository = const SettingsRepository(),
     DiscordWebhookService discordWebhookService = const DiscordWebhookService(),
-  }) : _settingsRepository = settingsRepository,
-       _discord = discordWebhookService;
+  }) : _discord = discordWebhookService;
 
   final SettingsRepository _settingsRepository;
   final DiscordWebhookService _discord;

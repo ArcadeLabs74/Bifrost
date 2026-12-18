@@ -44,6 +44,15 @@ Most gaps below have now been addressed in code. **Estimated rating after fixes:
 
 Items still open are marked **(open)** in the tables below. The rest are done.
 
+### Material 3 Expressive pass
+
+The dashboard now has a first-server panel, server cards use tonal surfaces and a
+clearer title hierarchy, and Settings has an overview and a more readable appearance section.
+Entry panels and server controls use Flutter's official
+[`material_ui` springs](https://pub.dev/documentation/material_ui/latest/material_ui/Springs-class.html).
+The new motion has no effect on server lifecycle actions and respects both
+Bifrost's motion toggle and the system accessibility preference.
+
 ---
 
 ## What works well

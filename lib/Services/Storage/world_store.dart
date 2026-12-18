@@ -10,8 +10,8 @@ import 'package:path/path.dart' as path;
 /// safely.
 class WorldStore {
   const WorldStore({
-    ServerPropertiesStore properties = const ServerPropertiesStore(),
-  }) : _properties = properties;
+    this._properties = const ServerPropertiesStore(),
+  });
 
   final ServerPropertiesStore _properties;
 
