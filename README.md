@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/GopikChenth/Bifrost/releases/tag/v1.0.1"><img src="https://img.shields.io/badge/Release-v1.0.1-blue?style=flat-square&logo=github" alt="Release v1.0.1"></a>
+  <a href="https://github.com/GopikChenth/Bifrost/releases/tag/v1.0.2"><img src="https://img.shields.io/badge/Release-v1.0.2-blue?style=flat-square&logo=github" alt="Release v1.0.2"></a>
   <img src="https://img.shields.io/badge/Android-5.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 5.0+">
   <img src="https://img.shields.io/badge/Flutter-3.x-02569B?style=flat-square&logo=flutter&logoColor=white" alt="Built With Flutter">
   <img src="https://img.shields.io/badge/License-GPL--3.0-orange?style=flat-square" alt="License GPL-3.0">
@@ -19,7 +19,7 @@
   <a href="#setting-up-playitgg-for-online-play"><b>Playit.gg Tunnel Setup</b></a> •
   <a href="#world-backups--cloud-sync"><b>Cloud Sync</b></a> •
   <a href="#development--building"><b>Building (Standard &amp; FOSS)</b></a> •
-  <a href="https://github.com/GopikChenth/Bifrost/releases/tag/v1.0.1"><b>Download APKs</b></a>
+  <a href="https://github.com/GopikChenth/Bifrost/releases/tag/v1.0.2"><b>Download APKs</b></a>
 </p>
 
 <br>
