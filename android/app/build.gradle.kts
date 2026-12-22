@@ -112,6 +112,12 @@ android {
             excludes += setOf("**/x86/**", "**/x86_64/**", "**/armeabi-v7a/**")
         }
     }
+
+    // Android Lint crashes internally inside LintDriver under AGP 9.3.1 /
+    // Kotlin 2.4.20 during release assembly. Re-enable once upstream resolves it.
+    lint {
+        checkReleaseBuilds = false
+    }
 }
 
 kotlin {
