@@ -1,3 +1,4 @@
+import 'package:bifrost/Components/expressive_motion.dart';
 import 'package:bifrost/Components/readable_width.dart';
 import 'package:bifrost/Components/action_result_snack_bar.dart';
 import 'package:bifrost/Models/action_result.dart';
@@ -95,7 +96,7 @@ class _TerminalPageState extends State<TerminalPage> {
       _scrollController.animateTo(
         0,
         duration: const Duration(milliseconds: 300),
-        curve: Curves.easeOut,
+        curve: ExpressiveMotion.defaultEffects,
       );
     }
   }
@@ -302,7 +303,7 @@ class _TerminalPageState extends State<TerminalPage> {
                 label: 'Server console, ${lines.length} lines',
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 400),
-                  curve: Curves.easeInOut,
+                  curve: ExpressiveMotion.defaultEffects,
                   width: double.infinity,
                   decoration: BoxDecoration(
                     color: _consoleBackground,
@@ -386,6 +387,7 @@ class _TerminalPageState extends State<TerminalPage> {
             const SizedBox(height: 8),
             AnimatedOpacity(
               duration: const Duration(milliseconds: 300),
+              curve: ExpressiveMotion.defaultEffects,
               opacity: server.isOnline ? 1.0 : 0.5,
               child: TextField(
                 controller: _commandController,
@@ -497,8 +499,8 @@ class _SendButtonState extends State<_SendButton> {
   Widget build(BuildContext context) {
     return AnimatedScale(
       scale: _scale,
-      duration: const Duration(milliseconds: 150),
-      curve: Curves.easeOutBack,
+      duration: const Duration(milliseconds: 350),
+      curve: ExpressiveMotion.fastSpatial,
       child: IconButton(
         onPressed: widget.enabled
             ? () {
@@ -534,7 +536,7 @@ class _TerminalBadge extends StatelessWidget {
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 300),
-      curve: Curves.easeInOut,
+      curve: ExpressiveMotion.defaultEffects,
       decoration: BoxDecoration(
         color: isOnline
             ? colors.primaryContainer

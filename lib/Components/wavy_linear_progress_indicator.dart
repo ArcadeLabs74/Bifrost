@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'package:bifrost/Components/expressive_motion.dart';
 import 'package:bifrost/Components/material_compat.dart';
 
 class WavyLinearProgressIndicator extends StatefulWidget {
@@ -54,7 +55,7 @@ class _WavyLinearProgressIndicatorState extends State<WavyLinearProgressIndicato
       final double targetValue = (widget.value ?? 0.0).clamp(0.0, 1.0);
       _progressController.animateTo(
         targetValue,
-        curve: Curves.easeOut,
+        curve: ExpressiveMotion.fastEffects,
       );
     }
   }

@@ -1,3 +1,4 @@
+import 'package:bifrost/Components/expressive_motion.dart';
 import 'package:bifrost/Components/material_expressive_button.dart';
 import 'package:bifrost/Components/wavy_linear_progress_indicator.dart';
 import 'package:bifrost/Services/file_manager_service.dart';
@@ -114,8 +115,8 @@ class _ServerCardState extends State<ServerCard> {
 
     return AnimatedScale(
       scale: _scale,
-      duration: AppSettings.disableAnimations ? Duration.zero : const Duration(milliseconds: 200),
-      curve: Curves.easeOutBack,
+      duration: AppSettings.disableAnimations ? Duration.zero : const Duration(milliseconds: 350),
+      curve: ExpressiveMotion.fastSpatial,
       child: Card.filled(
         color: colors.surfaceContainerLow,
         shape: RoundedRectangleBorder(
@@ -380,7 +381,10 @@ class _StatusBadgeState extends State<_StatusBadge>
       duration: const Duration(milliseconds: 1500),
     );
     _pulseAnimation = Tween<double>(begin: 1.0, end: 1.6).animate(
-      CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
+      CurvedAnimation(
+        parent: _pulseController,
+        curve: ExpressiveMotion.slowEffects,
+      ),
     );
     if (widget.isOnline && !AppSettings.disableAnimations) {
       _pulseController.repeat(reverse: true);
@@ -414,7 +418,7 @@ class _StatusBadgeState extends State<_StatusBadge>
       excludeSemantics: true,
       child: AnimatedContainer(
       duration: AppSettings.disableAnimations ? Duration.zero : const Duration(milliseconds: 300),
-      curve: Curves.easeInOut,
+      curve: ExpressiveMotion.defaultEffects,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         color: widget.isOnline

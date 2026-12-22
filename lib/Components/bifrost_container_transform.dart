@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:bifrost/Components/expressive_motion.dart';
 import 'package:bifrost/Utils/settings_repository.dart';
 import 'package:bifrost/Components/material_compat.dart';
 
@@ -108,7 +109,7 @@ class _BifrostContainerTransformState<T> extends State<BifrostContainerTransform
         return CurvedRectTween(
           begin: begin,
           end: end,
-          curve: const Cubic(0.34, 1.15, 0.64, 1.00),
+          curve: ExpressiveMotion.defaultSpatial,
         );
       },
       flightShuttleBuilder: (
@@ -168,7 +169,7 @@ class BifrostContainerTransformRoute<T> extends PageRouteBuilder<T> {
                 return CurvedRectTween(
                   begin: begin,
                   end: end,
-                  curve: const Cubic(0.34, 1.15, 0.64, 1.00),
+                  curve: ExpressiveMotion.defaultSpatial,
                 );
               },
               flightShuttleBuilder: (
@@ -247,10 +248,9 @@ class BifrostFlightShuttle extends StatelessWidget {
         final bool isPush = flightDirection == HeroFlightDirection.push;
         final double t = isPush ? animation.value : 1.0 - animation.value;
 
-        // Custom curve representing toned-down Material Expressive physics
-        const Curve expressiveCurve = Cubic(0.34, 1.15, 0.64, 1.00);
+        final Curve expressiveCurve = ExpressiveMotion.defaultSpatial;
         final double shapeT = expressiveCurve.transform(t);
-        final double colorT = Curves.easeOutCubic.transform(t);
+        final double colorT = ExpressiveMotion.defaultEffects.transform(t);
 
         final Color startColor = isPush ? closedColor : openColor;
         final Color endColor = isPush ? openColor : closedColor;

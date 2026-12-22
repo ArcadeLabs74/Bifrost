@@ -1,3 +1,4 @@
+import 'package:bifrost/Components/expressive_motion.dart';
 import 'package:bifrost/Utils/settings_repository.dart';
 import 'package:bifrost/Components/material_compat.dart';
 import 'package:flutter/physics.dart';
@@ -225,7 +226,7 @@ class _MaterialExpressiveButtonState extends State<MaterialExpressiveButton>
     final Duration colorAnimationDuration = _reduceMotion
         ? Duration.zero
         : const Duration(milliseconds: 200);
-    const Curve colorAnimationCurve = Curves.easeOutCubic;
+    final Curve colorAnimationCurve = ExpressiveMotion.fastEffects;
 
     // Scale calculation: idle = 1.0, pressed = 0.94, sibling pressed = 0.96
     final double scale = _reduceMotion

@@ -63,7 +63,7 @@ class _StorageSection extends StatelessWidget {
             ),
             AnimatedSize(
               duration: const Duration(milliseconds: 200),
-              curve: Curves.easeInOut,
+              curve: ExpressiveMotion.defaultEffects,
               child: !state._useDefaultDirectory
                   ? Padding(
                       padding: const EdgeInsets.only(top: 8, bottom: 8),
@@ -134,7 +134,7 @@ class _StorageSection extends StatelessWidget {
             ),
             AnimatedSize(
               duration: const Duration(milliseconds: 200),
-              curve: Curves.easeInOut,
+              curve: ExpressiveMotion.defaultEffects,
               child: state._statusMessage != null
                   ? Padding(
                       padding: const EdgeInsets.only(top: 8),

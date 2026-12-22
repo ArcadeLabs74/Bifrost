@@ -13,6 +13,7 @@ class _HeroPanel extends StatelessWidget {
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0.0, end: 1.0),
       duration: const Duration(milliseconds: 3000),
+      curve: ExpressiveMotion.slowEffects,
       builder: (BuildContext context, double value, Widget? child) {
         return Container(
           padding: const EdgeInsets.all(18),
@@ -328,7 +329,7 @@ class _StatusPill extends StatelessWidget {
       excludeSemantics: true,
       child: AnimatedContainer(
       duration: const Duration(milliseconds: 300),
-      curve: Curves.easeInOut,
+      curve: ExpressiveMotion.defaultEffects,
       decoration: BoxDecoration(
         color:
             isOnline ? colors.primaryContainer : colors.surfaceContainerHigh,

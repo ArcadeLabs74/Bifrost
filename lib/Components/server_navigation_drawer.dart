@@ -1,3 +1,4 @@
+import 'package:bifrost/Components/expressive_motion.dart';
 import 'package:bifrost/Models/bifrost_server.dart';
 import 'package:bifrost/Components/material_compat.dart';
 
@@ -245,7 +246,10 @@ class _StatusChipState extends State<_StatusChip>
       duration: const Duration(milliseconds: 1500),
     );
     _pulseAnimation = Tween<double>(begin: 1.0, end: 1.5).animate(
-      CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
+      CurvedAnimation(
+        parent: _pulseController,
+        curve: ExpressiveMotion.slowEffects,
+      ),
     );
     if (widget.isOnline) {
       _pulseController.repeat(reverse: true);
@@ -279,7 +283,7 @@ class _StatusChipState extends State<_StatusChip>
       excludeSemantics: true,
       child: AnimatedContainer(
       duration: const Duration(milliseconds: 300),
-      curve: Curves.easeInOut,
+      curve: ExpressiveMotion.defaultEffects,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: widget.isOnline

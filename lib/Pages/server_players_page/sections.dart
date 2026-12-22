@@ -68,8 +68,8 @@ class _AccessSectionTileState extends State<_AccessSectionTile> {
     final ColorScheme colors = theme.colorScheme;
     return AnimatedScale(
       scale: _scale,
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.easeOutBack,
+      duration: const Duration(milliseconds: 350),
+      curve: ExpressiveMotion.fastSpatial,
       child: Material(
         color: colors.surfaceContainerLow,
         clipBehavior: Clip.antiAlias,

@@ -1,3 +1,4 @@
+import 'package:bifrost/Components/expressive_motion.dart';
 import 'package:bifrost/Components/readable_width.dart';
 import 'package:bifrost/Components/inline_error_panel.dart';
 import 'package:bifrost/Components/responsive_tile_group.dart';

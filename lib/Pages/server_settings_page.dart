@@ -1,3 +1,4 @@
+import 'package:bifrost/Components/expressive_motion.dart';
 import 'package:bifrost/Components/readable_width.dart';
 import 'package:bifrost/Components/action_result_snack_bar.dart';
 import 'package:bifrost/Models/action_result.dart';
@@ -247,15 +248,16 @@ class _ServerSettingsPageState extends State<ServerSettingsPage>
       body: ReadableWidth(child: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : FadeTransition(
-              opacity: _entranceController,
+              opacity: _entranceController.drive(
+                CurveTween(curve: ExpressiveMotion.defaultEffects),
+              ),
               child: SlideTransition(
-                position: Tween<Offset>(
-                  begin: const Offset(0, 0.05),
-                  end: Offset.zero,
-                ).animate(CurvedAnimation(
-                  parent: _entranceController,
-                  curve: Curves.easeOutCubic,
-                )),
+                position: _entranceController.drive(
+                  Tween<Offset>(
+                    begin: const Offset(0, 0.05),
+                    end: Offset.zero,
+                  ).chain(CurveTween(curve: ExpressiveMotion.defaultSpatial)),
+                ),
                 child: ListView(
                   padding: const EdgeInsets.all(12),
                   children: <Widget>[
@@ -493,7 +495,7 @@ class _ServerSettingsPageState extends State<ServerSettingsPage>
                     ),
                     AnimatedSize(
                       duration: const Duration(milliseconds: 300),
-                      curve: Curves.easeInOut,
+                      curve: ExpressiveMotion.defaultEffects,
                       child: _errorMessage != null
                           ? Padding(
                               padding: const EdgeInsets.only(top: 10),

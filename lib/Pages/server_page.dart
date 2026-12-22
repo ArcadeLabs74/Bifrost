@@ -1,3 +1,4 @@
+import 'package:bifrost/Components/expressive_motion.dart';
 import 'package:bifrost/Components/readable_width.dart';
 import 'package:bifrost/Models/server_phase.dart';
 import 'package:bifrost/Components/action_result_snack_bar.dart';
@@ -382,12 +383,20 @@ class _ServerPageState extends State<ServerPage>
     return AnimatedBuilder(
       animation: _entranceController,
       builder: (BuildContext context, Widget? c) {
-        final double t = Interval(start, end, curve: Curves.easeOutCubic)
-            .transform(_entranceController.value);
+        final double positionT = Interval(
+          start,
+          end,
+          curve: ExpressiveMotion.defaultSpatial,
+        ).transform(_entranceController.value);
+        final double opacityT = Interval(
+          start,
+          end,
+          curve: ExpressiveMotion.defaultEffects,
+        ).transform(_entranceController.value);
         return Opacity(
-          opacity: t,
+          opacity: opacityT,
           child: Transform.translate(
-            offset: Offset(0, 24 * (1 - t)),
+            offset: Offset(0, 24 * (1 - positionT)),
             child: c,
           ),
         );

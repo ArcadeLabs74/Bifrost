@@ -1,3 +1,4 @@
+import 'package:bifrost/Components/expressive_motion.dart';
 import 'package:bifrost/Utils/settings_repository.dart';
 import 'package:bifrost/Components/material_compat.dart';
 import 'package:flutter/services.dart';
@@ -7,15 +8,15 @@ class BifrostBounce extends StatefulWidget {
     super.key,
     required this.child,
     this.scaleFactor = 0.96,
-    this.duration = const Duration(milliseconds: 200),
-    this.curve = Curves.easeOutBack,
+    this.duration = const Duration(milliseconds: 350),
+    this.curve,
     this.enabled = true,
   });
 
   final Widget child;
   final double scaleFactor;
   final Duration duration;
-  final Curve curve;
+  final Curve? curve;
   final bool enabled;
 
   @override
@@ -43,7 +44,7 @@ class _BifrostBounceState extends State<BifrostBounce> {
       child: AnimatedScale(
         scale: _scale,
         duration: AppSettings.disableAnimations ? Duration.zero : widget.duration,
-        curve: widget.curve,
+        curve: widget.curve ?? ExpressiveMotion.fastSpatial,
         child: widget.child,
       ),
     );

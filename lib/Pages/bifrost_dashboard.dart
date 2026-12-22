@@ -1,4 +1,5 @@
 import 'package:bifrost/Components/dashboard_empty_state.dart';
+import 'package:bifrost/Components/expressive_motion.dart';
 import 'package:bifrost/Components/readable_width.dart';
 import 'package:bifrost/Models/server_phase.dart';
 import 'package:bifrost/Components/action_result_snack_bar.dart';
@@ -297,15 +298,20 @@ class _HomePageState extends State<HomePage>
                       return AnimatedBuilder(
                         animation: _staggerController,
                         builder: (BuildContext context, Widget? child) {
-                          final double t = Interval(
+                          final double positionT = Interval(
                             start,
                             end,
-                            curve: Curves.easeOutCubic,
+                            curve: ExpressiveMotion.defaultSpatial,
+                          ).transform(_staggerController.value);
+                          final double opacityT = Interval(
+                            start,
+                            end,
+                            curve: ExpressiveMotion.defaultEffects,
                           ).transform(_staggerController.value);
                           return Opacity(
-                            opacity: t,
+                            opacity: opacityT,
                             child: Transform.translate(
-                              offset: Offset(0, 30 * (1 - t)),
+                              offset: Offset(0, 30 * (1 - positionT)),
                               child: child,
                             ),
                           );
