@@ -1,6 +1,5 @@
 import 'package:bifrost/Components/expressive_motion.dart';
 import 'package:bifrost/Components/readable_width.dart';
-import 'package:bifrost/Models/server_phase.dart';
 import 'package:bifrost/Components/action_result_snack_bar.dart';
 import 'package:bifrost/Components/inline_error_panel.dart';
 import 'package:bifrost/Models/action_result.dart';
@@ -8,7 +7,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:convert';
 
-import 'package:bifrost/Components/eulawindow.dart';
+import 'package:bifrost/Components/server_lifecycle_controls.dart';
 import 'package:bifrost/Components/server_navigation_drawer.dart';
 import 'package:bifrost/Components/material_expressive_button.dart';
 import 'package:bifrost/Models/bifrost_server.dart';
@@ -24,7 +23,6 @@ import 'package:googleapis/drive/v3.dart' as drive;
 
 part 'server_page/info_panels.dart';
 part 'server_page/cloud_sync_panel.dart';
-part 'server_page/control_row.dart';
 part 'server_page/activity_panel.dart';
 
 class ServerPage extends StatefulWidget {
@@ -480,7 +478,9 @@ class _ServerPageState extends State<ServerPage>
               _staggeredChild(
                 1,
                 totalSections,
-                _ServerControlRow(
+                ServerLifecycleControls(
+                  key: ValueKey<String>(server.path),
+                  showRestart: true,
                   server: server,
                   serverManager: widget.serverManager,
                 ),

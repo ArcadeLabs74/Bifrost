@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:bifrost/Components/inline_error_panel.dart';
 import 'package:bifrost/Components/server_card.dart';
+import 'package:bifrost/Components/server_lifecycle_controls.dart';
 import 'package:bifrost/Components/theme.dart';
 import 'package:bifrost/Models/action_result.dart';
 import 'package:bifrost/Models/bifrost_server.dart';
@@ -212,6 +213,8 @@ void main() {
   testWidgets('server card keeps its name and status separate at 200%', (
     WidgetTester tester,
   ) async {
+    final _ServerManager manager = _ServerManager();
+    addTearDown(manager.dispose);
     await _pumpLargeText(
       tester,
       Scaffold(
@@ -221,8 +224,12 @@ void main() {
             name: _server.name,
             version: _server.version,
             serverType: _server.type,
-            statusLabel: 'Restarting',
+            statusLabel: _server.status,
             memoryLabel: _server.memoryLabel,
+            lifecycleControls: ServerLifecycleControls(
+              server: _server,
+              serverManager: manager,
+            ),
           ),
         ),
       ),
@@ -234,8 +241,12 @@ void main() {
       isFalse,
     );
     expect(
-      tester.getTopLeft(find.text('Restarting')).dy,
+      tester.getTopLeft(find.text(_server.status)).dy,
       greaterThan(tester.getBottomLeft(name).dy),
+    );
+    expect(
+      tester.getSize(find.widgetWithText(FilledButton, 'Start')).height,
+      greaterThanOrEqualTo(48),
     );
     expect(tester.takeException(), isNull);
   });
