@@ -204,12 +204,27 @@ jobs:
       # ----------------------------------------------------
       # Create Release and Upload Assets
       # ----------------------------------------------------
+      - name: Extract release notes
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          awk -v ver="$VERSION" '
+            { sub(/\r$/, "") }
+            !in_section && index($0, "## " ver) == 1 && (length($0) == length("## " ver) || substr($0, length("## " ver) + 1, 1) ~ /[[:space:](]/) { in_section=1; next }
+            in_section && /^## / { exit }
+            in_section { print }
+          ' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
+          if [ ! -s "$RUNNER_TEMP/release-notes.md" ]; then
+            echo "No CHANGELOG.md entry found for $VERSION; falling back to changelog link."
+            echo "See [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/CHANGELOG.md) for release notes." > "$RUNNER_TEMP/release-notes.md"
+          fi
+
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
             release-outputs/Bifrost-${{ github.ref_name }}.apk
             release-outputs/Bifrost-foss-${{ github.ref_name }}.apk
+          body_path: ${{ runner.temp }}/release-notes.md
           draft: false
           prerelease: false
         env:
