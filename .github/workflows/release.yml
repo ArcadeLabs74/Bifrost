@@ -25,6 +25,38 @@ jobs:
         with:
           flutter-version: '3.50.3'
           channel: stable
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ matrix.edition }}-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/settings.gradle.kts', 'android/app/build.gradle.kts', 'pubspec.lock') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-standard-
+            gradle-${{ runner.os }}-
+      - name: Configure Gradle Maven Central mirror
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/maven-mirror.gradle << 'EOF'
+          def gcsMirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          gradle.beforeSettings { settings ->
+              settings.pluginManagement.repositories {
+                  google()
+                  maven { url = gcsMirror }
+              }
+              settings.dependencyResolutionManagement.repositories {
+                  google()
+                  maven { url = gcsMirror }
+              }
+          }
+          gradle.beforeProject { project ->
+              project.buildscript.repositories {
+                  google()
+                  maven { url = gcsMirror }
+              }
+          }
+          EOF
       - name: Prepare FOSS
         if: matrix.edition == 'foss'
         run: |
@@ -68,6 +100,40 @@ jobs:
           flutter-version: '3.50.3'
           channel: 'stable'
 
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-standard-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/settings.gradle.kts', 'android/app/build.gradle.kts', 'pubspec.lock') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-standard-
+            gradle-${{ runner.os }}-
+
+      - name: Configure Gradle Maven Central mirror
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/maven-mirror.gradle << 'EOF'
+          def gcsMirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          gradle.beforeSettings { settings ->
+              settings.pluginManagement.repositories {
+                  google()
+                  maven { url = gcsMirror }
+              }
+              settings.dependencyResolutionManagement.repositories {
+                  google()
+                  maven { url = gcsMirror }
+              }
+          }
+          gradle.beforeProject { project ->
+              project.buildscript.repositories {
+                  google()
+                  maven { url = gcsMirror }
+              }
+          }
+          EOF
+
       # Set up release signing keys from secrets
       - name: Decode Keystore
         env:
@@ -93,7 +159,12 @@ jobs:
         run: |
           flutter clean
           flutter pub get
-          flutter build apk --release --target-platform android-arm64
+          for attempt in 1 2 3; do
+            if flutter build apk --release --target-platform android-arm64; then break; fi
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            echo "Build attempt $attempt failed; waiting 30s before retry..."
+            sleep 30
+          done
 
       - name: Move Standard APK
         run: |
@@ -114,7 +185,12 @@ jobs:
         run: |
           flutter clean
           flutter pub get
-          flutter build apk --release --target-platform android-arm64
+          for attempt in 1 2 3; do
+            if flutter build apk --release --target-platform android-arm64; then break; fi
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            echo "Build attempt $attempt failed; waiting 30s before retry..."
+            sleep 30
+          done
 
       - name: Move FOSS APK
         run: |
