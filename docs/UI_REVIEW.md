@@ -46,6 +46,10 @@ Items still open are marked **(open)** in the tables below. The rest are done.
 
 ### Material 3 Expressive pass
 
+The home cards and server page share a Material 3 server control. The button
+cross-fades between Start, Stop, and the active transition label in place.
+Reduced motion keeps the label and uses a static icon during transitions.
+
 The dashboard now has a first-server panel, server cards use tonal surfaces and a
 clearer title hierarchy, and Settings has an overview and a more readable appearance section.
 Entry panels and server controls use Flutter's official

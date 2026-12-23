@@ -8,7 +8,7 @@ import 'dart:math' as math;
 
 import 'package:bifrost/Components/add_server_window.dart';
 import 'package:bifrost/Components/bifrost_container_transform.dart';
-import 'package:bifrost/Components/eulawindow.dart';
+import 'package:bifrost/Components/server_lifecycle_controls.dart';
 import 'package:bifrost/Components/server_card.dart';
 import 'package:bifrost/Models/bifrost_server.dart';
 import 'package:bifrost/Pages/server_page.dart';
@@ -147,31 +147,6 @@ class _HomePageState extends State<HomePage>
       return;
     }
     showActionResult(context, result);
-  }
-
-  Future<void> _startServer(BifrostServer server) async {
-    final bool eulaAccepted = await _serverManager.isEulaAccepted(server);
-    if (!mounted) {
-      return;
-    }
-
-    if (!eulaAccepted) {
-      final bool accepted = await showEulaWindow(context) ?? false;
-      if (!mounted || !accepted) {
-        return;
-      }
-
-      final ActionResult eula = await _serverManager.acceptEula(server);
-      if (!mounted) {
-        return;
-      }
-      if (eula is ActionFailure) {
-        showActionResult(context, eula);
-        return;
-      }
-    }
-
-    _serverManager.startServer(server);
   }
 
   String _formatBytes(int bytes) {
@@ -329,16 +304,12 @@ class _HomePageState extends State<HomePage>
                             isBusy: _serverManager.isCreatingServer || server.isBusy,
                             consoleLabel: server.consoleLabel,
                             runtimeMessage: server.runtimeMessage,
-                            onStartServer: _serverManager.isCreatingServer
-                                ? null
-                                : () {
-                                    _startServer(server);
-                                  },
-                            onStopServer: _serverManager.isCreatingServer
-                                ? null
-                                : () {
-                                    _serverManager.stopServer(server);
-                                  },
+                            lifecycleControls: ServerLifecycleControls(
+                              key: ValueKey<String>(server.path),
+                              server: server,
+                              serverManager: _serverManager,
+                              enabled: !_serverManager.isCreatingServer,
+                            ),
                             onDelete: _serverManager.isCreatingServer
                                 ? null
                                 : () {

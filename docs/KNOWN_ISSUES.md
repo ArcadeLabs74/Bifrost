@@ -95,6 +95,7 @@ For 1.0.2+3, Standard and FOSS both passed Flutter 3.44.0 analysis and all 118 t
 | 63 | Local Standard signer differs from Android OAuth configuration | 🟠 | 📝 |
 | 64 | Clean builds lack RuntimeEventStreamer.kt | 🟠 | ✅ |
 | 65 | FOSS excluded the C++ runtime required by Java 25 | 🟠 | ✅ |
+| 66 | Server action buttons jumped in width and could highlight Start during shutdown | ⚪ | ✅ |
 ---
 
 ## Fixed
