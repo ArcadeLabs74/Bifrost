@@ -44,6 +44,7 @@ jobs:
               settings.pluginManagement.repositories {
                   google()
                   maven { url = gcsMirror }
+                  gradlePluginPortal()
               }
               settings.dependencyResolutionManagement.repositories {
                   google()
@@ -54,6 +55,7 @@ jobs:
               project.buildscript.repositories {
                   google()
                   maven { url = gcsMirror }
+                  gradlePluginPortal()
               }
           }
           EOF
@@ -120,6 +122,7 @@ jobs:
               settings.pluginManagement.repositories {
                   google()
                   maven { url = gcsMirror }
+                  gradlePluginPortal()
               }
               settings.dependencyResolutionManagement.repositories {
                   google()
@@ -130,6 +133,7 @@ jobs:
               project.buildscript.repositories {
                   google()
                   maven { url = gcsMirror }
+                  gradlePluginPortal()
               }
           }
           EOF
