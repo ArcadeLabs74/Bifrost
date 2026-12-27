@@ -21,6 +21,7 @@ class MaterialExpressiveButton extends StatefulWidget {
     this.siblingDirection = 0.0,
     this.hideLabelWhenInactive = false,
     this.onPressStateChanged,
+    this.onWidthPressChanged,
     this.onActiveProgressChanged,
     this.borderRadiusBuilder,
   });
@@ -38,6 +39,9 @@ class MaterialExpressiveButton extends StatefulWidget {
   final double siblingDirection;
   final bool hideLabelWhenInactive;
   final ValueChanged<bool>? onPressStateChanged;
+
+  /// When supplied, the parent animates width instead of scaling this button.
+  final ValueChanged<double>? onWidthPressChanged;
   final ValueChanged<double>? onActiveProgressChanged;
   final BorderRadiusGeometry Function(double radius)? borderRadiusBuilder;
 
@@ -53,6 +57,7 @@ class _MaterialExpressiveButtonState extends State<MaterialExpressiveButton>
   late final AnimationController _siblingController;
 
   bool _isPressed = false;
+  int? _widthPointer;
   bool _isFocused = false;
   bool _reduceMotion = false;
   bool _syncing = false;
@@ -61,7 +66,10 @@ class _MaterialExpressiveButtonState extends State<MaterialExpressiveButton>
   void initState() {
     super.initState();
     _pressController = AnimationController.unbounded(vsync: this)
-      ..addListener(_update);
+      ..addListener(() {
+        _update();
+        if (!_syncing) widget.onWidthPressChanged?.call(_pressController.value);
+      });
     _activeController = AnimationController.unbounded(
       vsync: this,
       value: widget.isActive ? 1.0 : 0.0,
@@ -113,6 +121,7 @@ class _MaterialExpressiveButtonState extends State<MaterialExpressiveButton>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _reduceMotion) {
         widget.onActiveProgressChanged?.call(_activeController.value);
+        widget.onWidthPressChanged?.call(0);
       }
     });
   }
@@ -180,6 +189,26 @@ class _MaterialExpressiveButtonState extends State<MaterialExpressiveButton>
       _syncing = false;
       return;
     }
+    if (widget.onWidthPressChanged != null) {
+      // A quick tap can end before the first animation frame.
+      final double velocity = target == 0 && _pressController.value < 0.2
+          ? 65.0
+          : _pressController.velocity;
+      _pressController.animateWith(
+        SpringSimulation(
+          SpringDescription.withDampingRatio(
+            mass: 1,
+            stiffness: 800,
+            ratio: 0.66,
+          ),
+          _pressController.value,
+          target,
+          velocity,
+          snapToEnd: true,
+        ),
+      );
+      return;
+    }
     _springTo(
       _pressController,
       target,
@@ -191,7 +220,7 @@ class _MaterialExpressiveButtonState extends State<MaterialExpressiveButton>
     HapticFeedback.lightImpact();
     setState(() => _isPressed = true);
     if (!_reduceMotion) widget.onPressStateChanged?.call(true);
-    _animatePressTo(1.0);
+    if (widget.onWidthPressChanged == null) _animatePressTo(1.0);
   }
 
   void _handleTapUp(TapUpDetails details) {
@@ -206,7 +235,7 @@ class _MaterialExpressiveButtonState extends State<MaterialExpressiveButton>
     if (!_isPressed) return;
     setState(() => _isPressed = false);
     widget.onPressStateChanged?.call(false);
-    _animatePressTo(0.0);
+    if (widget.onWidthPressChanged == null) _animatePressTo(0.0);
   }
 
   @override
@@ -229,7 +258,7 @@ class _MaterialExpressiveButtonState extends State<MaterialExpressiveButton>
     final Curve colorAnimationCurve = ExpressiveMotion.fastEffects;
 
     // Scale calculation: idle = 1.0, pressed = 0.94, sibling pressed = 0.96
-    final double scale = _reduceMotion
+    final double scale = _reduceMotion || widget.onWidthPressChanged != null
         ? 1.0
         : 1.0 -
               (_pressController.value * 0.06) -
@@ -238,7 +267,11 @@ class _MaterialExpressiveButtonState extends State<MaterialExpressiveButton>
     // Border radius calculation: idle = 12.0, active/pressed = 28.0 (pill shape)
     // Sibling press adds a subtle roundness increase (up to 18.0)
     final double radiusProgress =
-        (_activeController.value + _pressController.value).clamp(0.0, 1.0);
+        (_activeController.value +
+                (widget.onWidthPressChanged == null
+                    ? _pressController.value
+                    : 0.0))
+            .clamp(0.0, 1.0);
     final double radius =
         12.0 + (radiusProgress * 16.0) + (_siblingController.value.abs() * 6.0);
 
@@ -378,6 +411,26 @@ class _MaterialExpressiveButtonState extends State<MaterialExpressiveButton>
       ),
     );
 
+    if (widget.onWidthPressChanged != null) {
+      // Respond immediately while InkWell still decides whether to fire a tap.
+      void release(PointerEvent event) {
+        if (_widthPointer != event.pointer) return;
+        _widthPointer = null;
+        _animatePressTo(0);
+      }
+
+      result = Listener(
+        onPointerDown: (event) {
+          if (!isEnabled || _widthPointer != null || event.buttons != 1) return;
+          _widthPointer = event.pointer;
+          _animatePressTo(1);
+        },
+        onPointerUp: release,
+        onPointerCancel: release,
+        child: result,
+      );
+    }
+
     if (widget.tooltip != null) {
       result = Tooltip(message: widget.tooltip!, child: result);
     }
@@ -403,36 +456,43 @@ class ExpressiveButtonRow extends StatelessWidget {
     required this.children,
     required this.weights,
     this.spacing = 8.0,
+    this.minimumWidth = 0,
   });
 
   final List<Widget> children;
   final List<double> weights;
   final double spacing;
+  final double minimumWidth;
 
   @override
   Widget build(BuildContext context) {
-    assert(children.length == weights.length, 'Children and weights lists must be of the same length.');
+    assert(
+      children.length == weights.length,
+      'Children and weights lists must be of the same length.',
+    );
     if (children.isEmpty) return const SizedBox.shrink();
 
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         final double totalSpacing = spacing * (children.length - 1);
-        final double availableWidth = (constraints.maxWidth - totalSpacing).clamp(0.0, double.infinity);
-        final double totalWeight = weights.reduce((double a, double b) => a + b);
+        final double availableWidth = (constraints.maxWidth - totalSpacing)
+            .clamp(0.0, double.infinity);
+        final double totalWeight = weights.reduce(
+          (double a, double b) => a + b,
+        );
 
         final List<Widget> positionedChildren = <Widget>[];
         for (int i = 0; i < children.length; i++) {
           final double weight = weights[i];
-          final double width = totalWeight > 0
+          double width = totalWeight > 0
               ? (weight / totalWeight) * availableWidth
               : availableWidth / children.length;
 
-          positionedChildren.add(
-            SizedBox(
-              width: width,
-              child: children[i],
-            ),
-          );
+          if (children.length == 2 && minimumWidth > 0) {
+            final double floor = minimumWidth.clamp(0.0, availableWidth / 2);
+            width = width.clamp(floor, availableWidth - floor);
+          }
+          positionedChildren.add(SizedBox(width: width, child: children[i]));
           if (i < children.length - 1) {
             positionedChildren.add(SizedBox(width: spacing));
           }

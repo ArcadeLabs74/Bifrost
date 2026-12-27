@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:bifrost/Components/material_compat.dart';
+import 'package:bifrost/Components/material_expressive_button.dart';
 import 'package:bifrost/Components/server_lifecycle_controls.dart';
 import 'package:bifrost/Models/action_result.dart';
 import 'package:bifrost/Models/bifrost_server.dart';
@@ -9,6 +10,15 @@ import 'package:bifrost/Services/server_manager_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  final Finder start = find.widgetWithIcon(
+    MaterialExpressiveButton,
+    Icons.rocket_launch_rounded,
+  );
+  final Finder stop = find.widgetWithIcon(
+    MaterialExpressiveButton,
+    Icons.stop_circle_rounded,
+  );
+
   Future<void> pumpControls(
     WidgetTester tester,
     _Manager manager, {
@@ -35,63 +45,99 @@ void main() {
     );
   }
 
-  testWidgets('Start responds before the EULA check completes', (
+  for (final bool running in <bool>[false, true]) {
+    testWidgets(
+      '${running ? "Stop" : "Start"} borrows width and rebounds on cancel',
+      (WidgetTester tester) async {
+        final manager = _Manager();
+        if (running) manager.setPhase(ServerPhase.running);
+        await pumpControls(tester, manager);
+        final button = running ? stop : start;
+        final neighbor = running ? start : stop;
+        final before = tester.getRect(button);
+        final other = tester.getRect(neighbor);
+        final gesture = await tester.startGesture(before.center);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 90));
+        expect(tester.getSize(button).width, greaterThan(before.width));
+        expect(tester.getSize(neighbor).width, lessThan(other.width));
+        expect(tester.getRect(start).left, running ? other.left : before.left);
+        expect(
+          tester.getRect(stop).right,
+          closeTo(running ? before.right : other.right, 0.01),
+        );
+        await gesture.cancel();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(tester.getSize(button).width, lessThan(before.width));
+        await tester.pumpAndSettle();
+        expect(tester.getRect(button), before);
+        expect(manager.eulaChecks, 0);
+      },
+    );
+  }
+
+  testWidgets('separate Start and Stop controls follow the server phase', (
     WidgetTester tester,
   ) async {
     final _Manager manager = _Manager();
     await pumpControls(tester, manager);
 
-    final Finder button = find.byType(FilledButton);
-    final Size idleSize = tester.getSize(button);
-    await tester.tap(button);
-    await tester.tap(button);
-    await tester.pump();
+    expect(tester.getSize(start).width, tester.getSize(stop).width);
+    expect(tester.widget<MaterialExpressiveButton>(start).onPressed, isNotNull);
+    expect(tester.widget<MaterialExpressiveButton>(stop).onPressed, isNull);
+    await tester.tap(start);
+    await tester.tap(start);
+    await tester.pumpAndSettle();
 
-    expect(find.text('Start'), findsOneWidget);
-    expect(find.text('Preparing…'), findsOneWidget);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    expect(tester.getSize(button), idleSize);
-    expect(tester.widget<FilledButton>(button).onPressed, isNull);
+    expect(tester.widget<MaterialExpressiveButton>(start).onPressed, isNull);
+    expect(
+      tester.getSize(start).width,
+      greaterThan(tester.getSize(stop).width),
+    );
     expect(manager.eulaChecks, 1);
 
     manager.eula.complete(true);
     await tester.pump();
-    expect(find.text('Starting…'), findsOneWidget);
+    expect(manager.server.phase, ServerPhase.starting);
+    expect(tester.widget<MaterialExpressiveButton>(start).isActive, isTrue);
+    expect(tester.widget<MaterialExpressiveButton>(stop).onPressed, isNull);
 
     manager.setPhase(ServerPhase.running);
     await tester.pumpAndSettle();
-    expect(find.text('Stop'), findsOneWidget);
-    expect(find.byType(CircularProgressIndicator), findsNothing);
-    expect(tester.getSize(button), idleSize);
+    expect(tester.widget<MaterialExpressiveButton>(start).onPressed, isNull);
+    expect(tester.widget<MaterialExpressiveButton>(stop).onPressed, isNotNull);
+    expect(
+      tester.getSize(stop).width,
+      greaterThan(tester.getSize(start).width),
+    );
   });
 
-  testWidgets('Stop shows a static pending state with reduced motion', (
+  testWidgets('Stop stays expanded during shutdown with reduced motion', (
     WidgetTester tester,
   ) async {
     final _Manager manager = _Manager()..setPhase(ServerPhase.running);
     await pumpControls(tester, manager, reduceMotion: true);
 
-    await tester.tap(find.text('Stop'));
+    final Finder restart = find.byTooltip('Restart server');
+    final Offset idleRestart = tester.getCenter(restart);
+    await tester.tap(stop);
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 45));
+    expect(tester.getCenter(restart), idleRestart);
 
-    expect(find.text('Stopping…'), findsOneWidget);
-    expect(find.text('Stop'), findsNothing);
-    expect(find.byType(CircularProgressIndicator), findsNothing);
-    expect(find.byIcon(Icons.hourglass_top_rounded), findsOneWidget);
-    expect(
-      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
-      isNull,
-    );
+    expect(manager.server.phase, ServerPhase.stopping);
+    expect(tester.widget<MaterialExpressiveButton>(start).isActive, isFalse);
+    expect(tester.widget<MaterialExpressiveButton>(start).onPressed, isNull);
+    expect(tester.widget<MaterialExpressiveButton>(stop).isActive, isTrue);
+    expect(tester.widget<MaterialExpressiveButton>(stop).onPressed, isNull);
 
     manager.stop.complete(const ActionFailure('Could not stop the server.'));
     manager.setPhase(ServerPhase.running);
     await tester.pump();
 
     expect(find.text('Could not stop the server.'), findsOneWidget);
-    expect(
-      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
-      isNotNull,
-    );
+    expect(tester.widget<MaterialExpressiveButton>(stop).onPressed, isNotNull);
   });
 
   testWidgets('Cancelling the EULA restores Start', (
@@ -100,18 +146,15 @@ void main() {
     final _Manager manager = _Manager();
     await pumpControls(tester, manager, reduceMotion: true);
 
-    await tester.tap(find.text('Start'));
+    await tester.tap(start);
     manager.eula.complete(false);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
 
     expect(manager.server.phase, ServerPhase.offline);
-    expect(find.text('Preparing…'), findsNothing);
-    expect(
-      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
-      isNotNull,
-    );
+    expect(tester.widget<MaterialExpressiveButton>(start).isActive, isFalse);
+    expect(tester.widget<MaterialExpressiveButton>(start).onPressed, isNotNull);
   });
 }
 
