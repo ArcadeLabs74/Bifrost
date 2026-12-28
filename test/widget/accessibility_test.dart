@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:bifrost/Components/inline_error_panel.dart';
+import 'package:bifrost/Components/material_expressive_button.dart';
 import 'package:bifrost/Components/server_card.dart';
 import 'package:bifrost/Components/server_lifecycle_controls.dart';
 import 'package:bifrost/Components/theme.dart';
@@ -244,10 +245,19 @@ void main() {
       tester.getTopLeft(find.text(_server.status)).dy,
       greaterThan(tester.getBottomLeft(name).dy),
     );
-    expect(
-      tester.getSize(find.widgetWithText(FilledButton, 'Start')).height,
-      greaterThanOrEqualTo(48),
-    );
+    for (final IconData icon in <IconData>[
+      Icons.rocket_launch_rounded,
+      Icons.stop_circle_rounded,
+    ]) {
+      final Finder control = find.widgetWithIcon(
+        MaterialExpressiveButton,
+        icon,
+      );
+      expect(control, findsOneWidget);
+      final Size size = tester.getSize(control);
+      expect(size.height, greaterThanOrEqualTo(48));
+      expect(size.width, greaterThanOrEqualTo(48));
+    }
     expect(tester.takeException(), isNull);
   });
 
