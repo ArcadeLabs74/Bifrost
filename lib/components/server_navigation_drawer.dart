@@ -1,3 +1,4 @@
+import 'package:bifrost/l10n/strings.dart';
 import 'package:bifrost/components/expressive_motion.dart';
 import 'package:bifrost/models/bifrost_server.dart';
 import 'package:bifrost/components/material_compat.dart';
@@ -148,7 +149,7 @@ class ServerNavigationDrawer extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               _StatusChip(
-                label: server.status,
+                label: context.phaseLabel(server.phase),
                 isOnline: server.isOnline,
               ),
             ],
@@ -164,7 +165,7 @@ class ServerNavigationDrawer extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(28, 0, 28, 4),
           child: Text(
-            'Server',
+            context.strings.server,
             style: theme.textTheme.titleSmall?.copyWith(
               color: colors.onSurfaceVariant,
               fontWeight: FontWeight.w700,
@@ -173,25 +174,25 @@ class ServerNavigationDrawer extends StatelessWidget {
         ),
 
         // ── Destinations ────────────────────────────────────────
-        const NavigationDrawerDestination(
+        NavigationDrawerDestination(
           icon: Icon(Icons.dashboard_outlined),
           selectedIcon: Icon(Icons.dashboard_rounded),
-          label: Text('Dashboard'),
+          label: Text(context.strings.dashboard),
         ),
-        const NavigationDrawerDestination(
+        NavigationDrawerDestination(
           icon: Icon(Icons.terminal_outlined),
           selectedIcon: Icon(Icons.terminal_rounded),
-          label: Text('Terminal'),
+          label: Text(context.strings.terminal),
         ),
-        const NavigationDrawerDestination(
+        NavigationDrawerDestination(
           icon: Icon(Icons.group_outlined),
           selectedIcon: Icon(Icons.group_rounded),
-          label: Text('Players'),
+          label: Text(context.strings.players),
         ),
-        const NavigationDrawerDestination(
+        NavigationDrawerDestination(
           icon: Icon(Icons.public_outlined),
           selectedIcon: Icon(Icons.public_rounded),
-          label: Text('World'),
+          label: Text(context.strings.world),
         ),
 
         const Padding(
@@ -202,7 +203,7 @@ class ServerNavigationDrawer extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(28, 0, 28, 4),
           child: Text(
-            'Configuration',
+            context.strings.configuration,
             style: theme.textTheme.titleSmall?.copyWith(
               color: colors.onSurfaceVariant,
               fontWeight: FontWeight.w700,
@@ -210,10 +211,10 @@ class ServerNavigationDrawer extends StatelessWidget {
           ),
         ),
 
-        const NavigationDrawerDestination(
+        NavigationDrawerDestination(
           icon: Icon(Icons.tune_outlined),
           selectedIcon: Icon(Icons.tune_rounded),
-          label: Text('Server Settings'),
+          label: Text(context.strings.serverSettings),
         ),
       ],
     );
@@ -279,7 +280,7 @@ class _StatusChipState extends State<_StatusChip>
     final ColorScheme colors = theme.colorScheme;
 
     return Semantics(
-      label: 'Status: ${widget.label}',
+      label: context.strings.statusText(widget.label),
       excludeSemantics: true,
       child: AnimatedContainer(
       duration: const Duration(milliseconds: 300),

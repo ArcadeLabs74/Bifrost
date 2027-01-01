@@ -1,0 +1,56 @@
+{
+  "@@locale": "en",
+  "settings": "Settings",
+  "deleteTitle": "Delete Server",
+  "cancel": "Cancel",
+  "delete": "Delete",
+  "newServer": "New Server",
+  "prepareFiles": "Preparing server files...",
+  "loadError": "Couldn't load your servers",
+  "filesSafe": "Your server files have not been deleted.",
+  "retry": "Retry",
+  "grantStorage": "Grant storage access",
+  "errorLabel": "Error",
+  "start": "Start",
+  "stop": "Stop",
+  "restart": "Restart server",
+  "server": "Server",
+  "dashboard": "Dashboard",
+  "terminal": "Terminal",
+  "players": "Players",
+  "world": "World",
+  "configuration": "Configuration",
+  "serverSettings": "Server Settings",
+  "intro": "Make Bifrost yours",
+  "introDetails": "Manage device access, server storage, and how Bifrost looks.",
+  "openFolder": "Open Folder",
+  "console": "Console",
+  "downloading": "Downloading Server",
+  "cancelDownload": "Cancel Download",
+  "emptyTitle": "No servers yet",
+  "emptyBody": "Host your first Minecraft world on this device. Tap New Server to choose a version and get started.",
+  "loadingWorld": "Loading world",
+  "preparing": "Preparing server",
+  "offline": "Offline",
+  "starting": "Starting",
+  "running": "Running",
+  "stopping": "Stopping",
+  "restarting": "Restarting",
+  "stopped": "Stopped",
+  "statusText": "Status: {value}",
+  "deletePrompt": "Delete {name}? This removes the server card and its local files.",
+  "@statusText": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "@deletePrompt": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  }
+}

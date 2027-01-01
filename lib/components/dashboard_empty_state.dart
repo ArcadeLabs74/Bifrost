@@ -1,3 +1,4 @@
+import 'package:bifrost/l10n/strings.dart';
 import 'package:bifrost/components/bifrost_spring_reveal.dart';
 import 'package:bifrost/components/material_compat.dart';
 
@@ -59,7 +60,7 @@ class DashboardEmptyState extends StatelessWidget {
                     Semantics(
                       header: true,
                       child: Text(
-                        'No servers yet',
+                        context.strings.emptyTitle,
                         style: theme.textTheme.headlineSmall?.copyWith(
                           color: colors.onPrimaryContainer,
                           fontWeight: FontWeight.w800,
@@ -68,8 +69,7 @@ class DashboardEmptyState extends StatelessWidget {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Host your first Minecraft world on this device. '
-                      'Tap New Server to choose a version and get started.',
+                      context.strings.emptyBody,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: colors.onPrimaryContainer,
                       ),

@@ -1,3 +1,4 @@
+import 'package:bifrost/l10n/strings.dart';
 import 'package:bifrost/components/action_result_snack_bar.dart';
 import 'package:bifrost/components/eulawindow.dart';
 import 'package:bifrost/components/material_compat.dart';
@@ -115,7 +116,7 @@ class _ServerLifecycleControlsState extends State<ServerLifecycleControls> {
               MaterialExpressiveButton(
                 onPressed: ready && phase.canStart ? _start : null,
                 icon: const Icon(Icons.rocket_launch_rounded),
-                label: const Text('Start'),
+                label: Text(context.strings.start),
                 backgroundColor: colors.primary,
                 foregroundColor: colors.onPrimary,
                 pressedBackgroundColor: colors.primaryContainer,
@@ -133,7 +134,7 @@ class _ServerLifecycleControlsState extends State<ServerLifecycleControls> {
                     ? () => _showResult(widget.serverManager.stopServer(server))
                     : null,
                 icon: const Icon(Icons.stop_circle_rounded),
-                label: const Text('Stop'),
+                label: Text(context.strings.stop),
                 backgroundColor: colors.errorContainer,
                 foregroundColor: colors.onErrorContainer,
                 pressedBackgroundColor: colors.error,
@@ -152,7 +153,7 @@ class _ServerLifecycleControlsState extends State<ServerLifecycleControls> {
         if (widget.showRestart) ...<Widget>[
           const SizedBox(width: 8),
           IconButton.outlined(
-            tooltip: 'Restart server',
+            tooltip: context.strings.restart,
             onPressed: ready && phase.canRestart
                 ? () => _showResult(widget.serverManager.restartServer(server))
                 : null,

@@ -1,3 +1,4 @@
+import 'package:bifrost/l10n/strings.dart';
 import 'package:bifrost/components/bifrost_spring_reveal.dart';
 import 'package:bifrost/components/expressive_motion.dart';
 import 'package:bifrost/components/readable_width.dart';
@@ -378,7 +379,7 @@ class _SettingsPageState extends State<SettingsPage>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
+      appBar: AppBar(title: Text(context.strings.settings)),
       body: ReadableWidth(child: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
@@ -429,7 +430,7 @@ class _SettingsIntro extends StatelessWidget {
             Semantics(
               header: true,
               child: Text(
-                'Make Bifrost yours',
+                context.strings.intro,
                 style: theme.textTheme.headlineSmall?.copyWith(
                   color: colors.onSecondaryContainer,
                   fontWeight: FontWeight.w800,
@@ -438,7 +439,7 @@ class _SettingsIntro extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              'Manage device access, server storage, and how Bifrost looks.',
+              context.strings.introDetails,
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: colors.onSecondaryContainer,
               ),

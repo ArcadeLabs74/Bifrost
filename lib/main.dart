@@ -1,3 +1,5 @@
+import 'package:bifrost/l10n/strings.dart';
+import 'package:bifrost/l10n/app_localizations.dart';
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:bifrost/components/material_compat.dart';
 import 'package:bifrost/components/server_navigation_drawer.dart';
@@ -38,6 +40,8 @@ class BifrostApp extends StatelessWidget {
             final String currentTheme = AppSettings.themeNotifier.value;
             return MaterialApp(
           title: 'Bifrost',
+          localizationsDelegates: appDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           debugShowCheckedModeBanner: false,
           themeMode: AppTheme.themeModeFrom(AppSettings.themeModeNotifier.value),
           theme: AppTheme.buildTheme(

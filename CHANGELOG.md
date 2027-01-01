@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### 1.0.3 candidate (build 4)
+
+- Updated the Start and Stop controls, status indicators, online player display and terminal.
+- Added a licenses page and improved large-text layouts and screen-reader status announcements.
+- Added Hindi translations for the dashboard, server controls, navigation and Settings introduction. Some screens still use English.
+- Standard and FOSS now use lowercase Dart package paths.
+
 ## 1.0.2 (2026-12-22)
 
 ### Highlights

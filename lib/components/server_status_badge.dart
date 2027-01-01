@@ -1,3 +1,4 @@
+import 'package:bifrost/l10n/strings.dart';
 import 'package:bifrost/components/expressive_motion.dart';
 import 'package:bifrost/components/material_compat.dart';
 import 'package:bifrost/models/server_phase.dart';
@@ -56,8 +57,8 @@ class _ServerStatusBadgeState extends State<ServerStatusBadge> {
     };
     final String? milestone = starting
         ? (widget.hasReportedWorldLoading
-              ? 'Loading world'
-              : 'Preparing server')
+              ? context.strings.loadingWorld
+              : context.strings.preparing)
         : null;
     final Widget mark = SizedBox(
       width: 26,
@@ -109,7 +110,7 @@ class _ServerStatusBadgeState extends State<ServerStatusBadge> {
           const SizedBox(width: 5),
           Flexible(
             child: Text(
-              phase.label,
+              context.phaseLabel(phase),
               style: theme.textTheme.labelMedium?.copyWith(
                 fontWeight: FontWeight.w700,
                 color: phase.isOnline
@@ -122,13 +123,11 @@ class _ServerStatusBadgeState extends State<ServerStatusBadge> {
       ),
     );
     return Semantics(
-      label: milestone == null
-          ? 'Status: ${phase.label}'
-          : 'Status: $milestone',
+      label: context.strings.statusText(milestone ?? context.phaseLabel(phase)),
       liveRegion: true,
       excludeSemantics: true,
       child: Tooltip(
-        message: milestone ?? phase.label,
+        message: milestone ?? context.phaseLabel(phase),
         child: _landed && !reduceMotion
             ? TweenAnimationBuilder<double>(
                 tween: Tween<double>(begin: 0.82, end: 1),

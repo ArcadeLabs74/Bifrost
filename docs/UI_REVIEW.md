@@ -123,7 +123,7 @@ Grouped by area; most important first within each.
 |---|---|
 | **Phone portrait only.** (partly: readable width done; two-pane open) Only 2 `LayoutBuilder`s; nothing adapts for tablets, foldables or landscape. | At ≥ 600 dp: a two-column server grid, and the server page as list + detail with the drawer as a `NavigationRail` |
 | **Dark mode only.** `themeMode: ThemeMode.dark` is hard-coded and all three themes are dark. | Add light variants and follow the system setting; keep "always dark" as an option |
-| **No localisation.** (open) All text is hard-coded English. | Move strings to ARB files (`flutter gen-l10n`); start with Hindi or Spanish if there's demand |
+| **Partial localisation.** The dashboard and server controls support Hindi. | Continue translating secondary screens and errors. The controls test checks Hindi labels at 200% text on a 320 dp layout. |
 | **No Material You.** The colours ignore the user's wallpaper on Android 12+. | Optional "Dynamic colour" theme via `dynamic_color` |
 
 ### 6. Navigation and flow

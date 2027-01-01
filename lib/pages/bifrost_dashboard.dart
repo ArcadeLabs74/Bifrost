@@ -1,3 +1,4 @@
+import 'package:bifrost/l10n/strings.dart';
 import 'package:bifrost/components/dashboard_empty_state.dart';
 import 'package:bifrost/components/expressive_motion.dart';
 import 'package:bifrost/components/readable_width.dart';
@@ -112,16 +113,16 @@ class _HomePageState extends State<HomePage>
               color: colors.onErrorContainer,
             ),
           ),
-          title: const Text('Delete Server'),
+          title: Text(context.strings.deleteTitle),
           content: Text(
-            'Delete ${server.name}? This removes the server card and its local files.',
+            context.strings.deletePrompt(server.name),
           ),
           actions: <Widget>[
             OutlinedButton(
               onPressed: () {
                 Navigator.of(dialogContext).pop(false);
               },
-              child: const Text('Cancel'),
+              child: Text(context.strings.cancel),
             ),
             FilledButton(
               onPressed: () {
@@ -131,7 +132,7 @@ class _HomePageState extends State<HomePage>
                 backgroundColor: colors.error,
                 foregroundColor: colors.onError,
               ),
-              child: const Text('Delete'),
+              child: Text(context.strings.delete),
             ),
           ],
         );
@@ -204,7 +205,7 @@ class _HomePageState extends State<HomePage>
                 IconButton(
                   onPressed: _openSettingsPage,
                   icon: const Icon(Icons.settings_rounded),
-                  tooltip: 'Settings',
+                  tooltip: context.strings.settings,
                 ),
               ],
             ),
@@ -248,7 +249,7 @@ class _HomePageState extends State<HomePage>
                           key: const ValueKey<String>('download'),
                           padding: const EdgeInsets.only(bottom: 12),
                           child: ServerDownloadCard(
-                            serverName: _serverManager.activeDownloadServerName ?? 'Preparing server files...',
+                            serverName: _serverManager.activeDownloadServerName ?? context.strings.prepareFiles,
                             // The current step, or the jar name while downloading.
                             fileName: _serverManager.creationStage ==
                                         ServerCreationStage.downloading &&
@@ -358,7 +359,7 @@ class _HomePageState extends State<HomePage>
                 heroTag: null,
                 onPressed: openContainer,
                 icon: const Icon(Icons.add_rounded),
-                label: const Text('New Server'),
+                label: Text(context.strings.newServer),
               );
             },
             openBuilder: (BuildContext context, VoidCallback closeContainer) {
@@ -419,12 +420,12 @@ class _LoadErrorState extends StatelessWidget {
                 Icons.folder_off_rounded,
                 size: 40,
                 color: colors.onErrorContainer,
-                semanticLabel: 'Error',
+                semanticLabel: context.strings.errorLabel,
               ),
             ),
             const SizedBox(height: 20),
             Text(
-              'Couldn\'t load your servers',
+              context.strings.loadError,
               textAlign: TextAlign.center,
               style: theme.textTheme.titleLarge?.copyWith(
                 fontWeight: FontWeight.w800,
@@ -443,7 +444,7 @@ class _LoadErrorState extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              'Your server files have not been deleted.',
+              context.strings.filesSafe,
               textAlign: TextAlign.center,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
@@ -458,12 +459,12 @@ class _LoadErrorState extends StatelessWidget {
                 FilledButton.icon(
                   onPressed: onRetry,
                   icon: const Icon(Icons.refresh_rounded),
-                  label: const Text('Retry'),
+                  label: Text(context.strings.retry),
                 ),
                 OutlinedButton.icon(
                   onPressed: onGrantAccess,
                   icon: const Icon(Icons.folder_open_rounded),
-                  label: const Text('Grant storage access'),
+                  label: Text(context.strings.grantStorage),
                 ),
               ],
             ),

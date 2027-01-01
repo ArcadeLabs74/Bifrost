@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:bifrost/components/material_compat.dart';
 import 'package:bifrost/components/material_expressive_button.dart';
 import 'package:bifrost/components/server_lifecycle_controls.dart';
+import 'package:bifrost/l10n/app_localizations.dart';
+import 'package:bifrost/l10n/strings.dart';
+import 'package:bifrost/components/server_status_badge.dart';
 import 'package:bifrost/models/action_result.dart';
 import 'package:bifrost/models/bifrost_server.dart';
 import 'package:bifrost/models/server_phase.dart';
@@ -44,6 +47,39 @@ void main() {
       ),
     );
   }
+
+  testWidgets('Hindi controls and status remain accessible at 200% text', (tester) async {
+    final manager = _Manager();
+    addTearDown(manager.dispose);
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('hi'),
+      localizationsDelegates: appDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+          child: SizedBox(
+            width: 320,
+            child: Column(
+              children: [
+                const ServerStatusBadge(phase: ServerPhase.running),
+                ServerLifecycleControls(
+                  server: manager.server,
+                  serverManager: manager,
+                  showRestart: true,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('सर्वर फिर शुरू करें'), findsOneWidget);
+    expect(find.text('चालू'), findsOneWidget);
+    expect(find.bySemanticsLabel('स्थिति: चालू'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   for (final bool running in <bool>[false, true]) {
     testWidgets(

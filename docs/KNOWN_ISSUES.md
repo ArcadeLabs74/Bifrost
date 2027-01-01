@@ -22,7 +22,7 @@ Findings from the November 2026 code review and the December 2026 release review
 
 **Status:** ✅ fixed in this change · 📝 open (documented, not fixed yet)
 
-For 1.0.2+3, Standard and FOSS both passed Flutter 3.44.0 analysis and all 118 tests. The [device checklist](DEVELOPMENT.md#manual-test-checklist-before-a-release) remains open.
+For 1.0.3+4, Standard and FOSS both passed Flutter 3.50.3 analysis and all 134 tests. The [device checklist](DEVELOPMENT.md#manual-test-checklist-before-a-release) remains open.
 
 ---
 
@@ -63,7 +63,7 @@ For 1.0.2+3, Standard and FOSS both passed Flutter 3.44.0 analysis and all 118 t
 | 31 | Some pages still read SharedPreferences keys directly | ⚪ | ✅ |
 | 32 | Status and console are polled instead of pushed | ⚪ | ✅ |
 | 33 | Flutter tests and analysis are missing from CI | ⚪ | ✅ |
-| 34 | `lib/` folders use PascalCase | ⚪ | 📝 |
+| 34 | `lib/` folders used PascalCase | ⚪ | ✅ |
 | 35 | Fixes haven't been run on a device yet | 🟡 | 📝 |
 | 36 | Server-list load errors are hidden behind "No servers yet" | 🟡 | ✅ |
 | 37 | "Regenerate world" runs without confirmation | 🟡 | ✅ |
@@ -77,7 +77,7 @@ For 1.0.2+3, Standard and FOSS both passed Flutter 3.44.0 analysis and all 118 t
 | 45 | Terminal: no copy, history, colours or filter | ⚪ | ✅ |
 | 46 | Back from a server section skipped the server dashboard | ⚪ | ✅ |
 | 47 | Dark mode only; no Material You; stretched layout on tablets | ⚪ | ✅ |
-| 48 | Not localised (English only) | ⚪ | 📝 |
+| 48 | Partial Hindi localisation | ⚪ | 📝 |
 | 49 | Custom expressive buttons may be under 48 dp tall | ⚪ | ✅ |
 | 50 | Moving the servers folder stored the server root as `…/server/.` | 🟡 | ✅ |
 | 51 | Unreachable `catch` for Paper download errors in the new-server window | ⚪ | ✅ |
@@ -96,6 +96,7 @@ For 1.0.2+3, Standard and FOSS both passed Flutter 3.44.0 analysis and all 118 t
 | 64 | Clean builds lack RuntimeEventStreamer.kt | 🟠 | ✅ |
 | 65 | FOSS excluded the C++ runtime required by Java 25 | 🟠 | ✅ |
 | 66 | Start could highlight during shutdown | ⚪ | ✅ |
+| 67 | Built-in Kotlin migration and Android release lint | 🟡 | 📝 |
 ---
 
 ## Fixed
@@ -351,26 +352,23 @@ The Java 25 launcher depends on `libc++_shared.so`. Both editions now use the se
 
 ---
 
+### 34. Folder naming ⚪
+Dart folders, package imports and FOSS build recipes now use lowercase paths. Both builds were checked from isolated copies.
+
 ## Open
 
 ### 63. Standard signer and Android OAuth configuration 🟠
-The local 1.0.2+3 Standard release APK passed signature verification. Its SHA-1 differs from the sole Android client in `google-services.json`. The Android client matches the local debug key. The web client ID matches. Verify the distribution signer's package and fingerprint in Google Cloud, refresh the configuration and test Drive with a signed release. The live registration and CI signer have not been checked.
-
-### 34. Folder naming ⚪
-`lib/pages` and the rest use PascalCase.
-**Suggested fix:** `git mv` each folder to `lower_snake_case` and update imports, in one dedicated commit. On Windows, rename in two steps (`Pages` → `pages_tmp` → `pages`) because the filesystem ignores case.
+The local 1.0.3+4 Standard release APK passed signature verification. Its SHA-1 differs from the sole Android client in `google-services.json`. The Android client matches the local debug key. The web client ID matches. Verify the distribution signer's package and fingerprint in Google Cloud, refresh the configuration and test Drive with a signed release. The live registration and CI signer have not been checked.
 
 ### 35. Changes not yet run on a device 🟡
 Check the push monitor (#32), Standard Google sign-in after the google_sign_in 7 upgrade (#52), and the settings migration (#53) on an install that has old data. Test each runtime on a fresh arm64 installation of each variant.
 **To do:** the manual checklist in [DEVELOPMENT.md](DEVELOPMENT.md#manual-test-checklist-before-a-release).
 
 ### 48. Localisation ⚪
-All text is English.
-**Suggested setup** (with a compiler at hand):
-- Add `flutter_localizations: {sdk: flutter}` and `intl: any` (it must match the SDK's pinned version) to `pubspec.yaml`, and set `flutter: generate: true`.
-- Add `l10n.yaml` with `arb-dir: lib/l10n` and `template-arb-file: app_en.arb`.
-- Pass `AppLocalizations.localizationsDelegates` and `supportedLocales` to `MaterialApp`.
-- Move strings over screen by screen, starting with the dashboard and the error messages in `ServerManagerService`.
+The system locale selects English or Hindi. The dashboard, server controls, status announcements, navigation drawer and Settings introduction use ARB messages in `lib/l10n`. Other screens and service errors still need translation. Run `flutter gen-l10n` after changing messages.
+
+### 67. Built-in Kotlin migration 🟡
+Both 1.0.3 candidates built with Kotlin Gradle Plugin 2.4.20 and AGP 9.3.1. Both built-in Kotlin trials failed during configuration of device_info_plus 12.4.0. Check compatibility of file_picker, shared_preferences_android and url_launcher_android before enabling built-in Kotlin. Android release lint remains disabled due to the existing lint crash. Restore it after validating a compatible toolchain.
 
 ## Not reviewed
 

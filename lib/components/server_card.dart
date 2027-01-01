@@ -1,3 +1,4 @@
+import 'package:bifrost/l10n/strings.dart';
 import 'package:bifrost/components/expressive_motion.dart';
 import 'package:bifrost/components/wavy_linear_progress_indicator.dart';
 import 'package:bifrost/components/server_status_badge.dart';
@@ -180,7 +181,7 @@ class _ServerCardState extends State<ServerCard> {
                     Expanded(
                       child: _ServerMetric(
                         icon: Icons.terminal_rounded,
-                        label: 'Console',
+                        label: context.strings.console,
                         value: widget.consoleLabel,
                       ),
                     ),
@@ -192,7 +193,7 @@ class _ServerCardState extends State<ServerCard> {
                     onPressed: widget.serverPath == null
                         ? null
                         : () => _openServerFolder(context),
-                    tooltip: 'Open Folder',
+                    tooltip: context.strings.openFolder,
                     icon: const Icon(Icons.folder_open_rounded),
                     style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
                   ),
@@ -200,7 +201,7 @@ class _ServerCardState extends State<ServerCard> {
                     onPressed: widget.isBusy || widget.isOnline
                         ? null
                         : widget.onDelete,
-                    tooltip: 'Delete',
+                    tooltip: context.strings.delete,
                     icon: const Icon(Icons.delete_outline_rounded),
                     style: IconButton.styleFrom(
                       foregroundColor: colors.error,
@@ -269,7 +270,7 @@ class ServerDownloadCard extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Downloading Server',
+                    context.strings.downloading,
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w800,
                     ),
@@ -282,7 +283,7 @@ class ServerDownloadCard extends StatelessWidget {
                   IconButton(
                     icon: const Icon(Icons.close_rounded),
                     onPressed: onCancel,
-                    tooltip: 'Cancel Download',
+                    tooltip: context.strings.cancelDownload,
                     style: IconButton.styleFrom(
                       padding: EdgeInsets.zero,
                       minimumSize: const Size(36, 36),
