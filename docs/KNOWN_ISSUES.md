@@ -101,7 +101,7 @@ For 1.0.2+3, Standard and FOSS both passed Flutter 3.44.0 analysis and all 118 t
 ## Fixed
 
 ### 1. Zip slip in world restore 🔴
-**Where:** `lib/Utils/zip_utility.dart`
+**Where:** `lib/utils/zip_utility.dart`
 **Problem:** Unzipping built each output path as `destination/<entry name>` without checking it. A zip entry called `../../Download/x.apk` would be written outside the world folder. With "All files access" granted, that reaches all of shared storage. World zips come from Google Drive and can be shared by other people.
 **Fix:** Extraction now uses the archive package's `extractFileToDisk`, which skips any entry (or symlink) that would land outside the destination.
 
@@ -122,7 +122,7 @@ If anything fails, the current world stays in place. `importWorldFromDirectory` 
 **Fix:** An unreadable file now raises "*file* is not valid JSON, so it was left unchanged". Removing entries works the same way, and write errors are reported instead of crashing.
 
 ### 4. Restored world nested one folder too deep 🟠
-**Where:** `lib/Utils/zip_utility.dart`
+**Where:** `lib/utils/zip_utility.dart`
 **Problem:** `ZipFileEncoder.addDirectory` defaults to `includeDirName: true` (checked in archive 3.6.1), so uploads stored `world/level.dat`. Restoring unzipped that *into* the world folder, giving `world/world/level.dat`. The server found no world and generated a new one, so the restore looked like it had lost the world.
 **Fix:** New uploads are flat (`includeDirName: false`). `replaceWorld` also accepts the old wrapped layout, so backups already on Drive restore correctly.
 
@@ -134,7 +134,7 @@ If anything fails, the current world stays in place. `importWorldFromDirectory` 
 2. For `online-mode=true`, a lookup through Mojang's API, which also corrects the name's capitalisation.
 3. For `online-mode=false`, the same offline UUID the server computes (`OfflinePlayer:<name>`).
 
-See `lib/Services/Server/player_uuid_resolver.dart`. Names that aren't valid Minecraft names are rejected. While the server runs, the page still sends console commands.
+See `lib/services/server/player_uuid_resolver.dart`. Names that aren't valid Minecraft names are rejected. While the server runs, the page still sends console commands.
 
 ### 6. Vanilla 1.17 launched on Java 8 🟠
 **Where:** `JavaRuntimeResolver`
@@ -157,7 +157,7 @@ See `lib/Services/Server/player_uuid_resolver.dart`. Names that aren't valid Min
 **Fix:** It now waits for the native runtime to report the server idle.
 
 ### 10. Out of memory on large restores 🟡
-**Where:** `lib/Utils/zip_utility.dart`
+**Where:** `lib/utils/zip_utility.dart`
 **Problem:** The whole zip was read into memory before extracting. A world of a few hundred MB could crash the app on a phone.
 **Fix:** Extraction streams from disk (same change as #1).
 
@@ -252,13 +252,13 @@ See `lib/Services/Server/player_uuid_resolver.dart`. Names that aren't valid Min
 
 ### 28. Very large pages ⚪ (partly)
 **Fix:** The server, Drive sync, world, players and server-settings pages had their widgets moved into `part` files next to them. `server_page.dart` went from 1,250 to about 540 lines.
-`bifrost_setting_page.dart` went from 1,008 to about 390 lines: its four sections are widgets in `lib/Pages/bifrost_setting_page/`. They still read the page's state (passed as `state`) rather than owning their own.
+`bifrost_setting_page.dart` went from 1,008 to about 390 lines: its four sections are widgets in `lib/pages/bifrost_setting_page/`. They still read the page's state (passed as `state`) rather than owning their own.
 
 ### 29. `String?` results ⚪
 **Fix:** Every action returns `ActionResult` (`ActionSuccess` / `ActionFailure`), and `showActionResult` shows failures in error colours.
 
 ### 30. `ServerStorageService` too big ⚪
-**Fix:** It is now a facade over `ServerPropertiesStore`, `WorldStore` and `PlayerListStore` (`lib/Services/Storage/`), with the same public API.
+**Fix:** It is now a facade over `ServerPropertiesStore`, `WorldStore` and `PlayerListStore` (`lib/services/storage/`), with the same public API.
 
 ### 31. Direct SharedPreferences access in pages ⚪
 **Fix:** All Drive settings go through `ServerPreferences` (`loadDriveLink`, `saveDriveLink`, `clearDriveLink`, `setAutoSyncEnabled` and the rest).
@@ -357,7 +357,7 @@ The Java 25 launcher depends on `libc++_shared.so`. Both editions now use the se
 The local 1.0.2+3 Standard release APK passed signature verification. Its SHA-1 differs from the sole Android client in `google-services.json`. The Android client matches the local debug key. The web client ID matches. Verify the distribution signer's package and fingerprint in Google Cloud, refresh the configuration and test Drive with a signed release. The live registration and CI signer have not been checked.
 
 ### 34. Folder naming ⚪
-`lib/Pages` and the rest use PascalCase.
+`lib/pages` and the rest use PascalCase.
 **Suggested fix:** `git mv` each folder to `lower_snake_case` and update imports, in one dedicated commit. On Windows, rename in two steps (`Pages` → `pages_tmp` → `pages`) because the filesystem ignores case.
 
 ### 35. Changes not yet run on a device 🟡

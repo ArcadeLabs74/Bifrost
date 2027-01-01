@@ -1,5 +1,5 @@
-import 'package:bifrost/Models/bifrost_server.dart';
-import 'package:bifrost/Models/server_phase.dart';
+import 'package:bifrost/models/bifrost_server.dart';
+import 'package:bifrost/models/server_phase.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

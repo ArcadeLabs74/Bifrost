@@ -19,7 +19,7 @@ Bifrost uses Flutter for the UI and Kotlin and C for the Android runtime. The fo
 
 Sizes come from the sum of `universal.tar.xz` and `bin-arm64.tar.xz` in each bundled slot. The boot JDK and NDK columns describe one published Android build recipe. The repository's runtime metadata establishes the shipped Java versions but leaves the original toolchain, configure flags, and complete patch sets unverified. [Reference Android build recipes](https://github.com/Project-crafting/openjdk-android-hostcraft#what-gets-built)
 
-The Android port makes HotSpot and the class libraries work on Android ARM64. The Java major determines which bytecode and Java APIs are available. Older server builds and plugins can also depend on behavior or APIs from an older Java version. Keep Bifrost's version selection in the [runtime resolver](../lib/Services/Server/java_runtime_resolver.dart) and use the [resolver tests](../test/unit/java_runtime_resolver_test.dart) to guard that contract. A replacement Java 8 build fills the existing Java 8 slot.
+The Android port makes HotSpot and the class libraries work on Android ARM64. The Java major determines which bytecode and Java APIs are available. Older server builds and plugins can also depend on behavior or APIs from an older Java version. Keep Bifrost's version selection in the [runtime resolver](../lib/services/server/java_runtime_resolver.dart) and use the [resolver tests](../test/unit/java_runtime_resolver_test.dart) to guard that contract. A replacement Java 8 build fills the existing Java 8 slot.
 
 ## Java 8 build recipe
 

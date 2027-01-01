@@ -66,7 +66,7 @@ See the [Rune runtime blueprint](MOBILE_RUNTIME_BLUEPRINT.md) for the RuneJRE 8 
 
 ## Choosing a Java version
 
-The choice is made in Dart, in `lib/Services/Server/java_runtime_resolver.dart`, and passed to the native side as `runtimeMajor`.
+The choice is made in Dart, in `lib/services/server/java_runtime_resolver.dart`, and passed to the native side as `runtimeMajor`.
 
 | Minecraft version | Vanilla | Paper |
 |---|---|---|
@@ -139,7 +139,7 @@ Some phone makers kill background apps aggressively. `BatteryOptimizationService
 | `bifrost/battery_optimization` | `isIgnoringBatteryOptimizations`, `requestIgnoreBatteryOptimizations`, `getDeviceManufacturer`, `openAppDetailsSettings` | Dart → native | `BatteryOptimizationService` |
 | `bifrost/file_manager` | `openFolder` | Dart → native | `FileManagerService` |
 
-Each Dart wrapper turns `PlatformException` into its own exception type (`LocalRuntimeServiceException`, `StorageAccessException`, …) and parses result maps into typed models (`lib/Utils/local_runtime_models.dart`). **Pages never touch a `MethodChannel` directly.** Keep it that way: add a method to the wrapper, then call the wrapper.
+Each Dart wrapper turns `PlatformException` into its own exception type (`LocalRuntimeServiceException`, `StorageAccessException`, …) and parses result maps into typed models (`lib/utils/local_runtime_models.dart`). **Pages never touch a `MethodChannel` directly.** Keep it that way: add a method to the wrapper, then call the wrapper.
 
 ---
 

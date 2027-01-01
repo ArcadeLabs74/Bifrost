@@ -1,6 +1,6 @@
 # UI review
 
-A review of Bifrost's user interface, written in November 2026 from the screen and widget code (`lib/Pages`, `lib/Components`).
+A review of Bifrost's user interface, written in November 2026 from the screen and widget code (`lib/pages`, `lib/components`).
 
 > **Method:** this review comes from reading the code, not from using the app on a device. It is solid on structure, states, accessibility hooks and consistency. It can't judge exact spacing, colour balance on screen, or how animations feel. Check the visual points on a real phone before acting on them.
 

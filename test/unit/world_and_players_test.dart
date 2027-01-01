@@ -1,12 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:bifrost/Services/Server/player_uuid_resolver.dart';
-import 'package:bifrost/Services/Server/server_keys.dart';
-import 'package:bifrost/Services/Server/server_preferences.dart';
-import 'package:bifrost/Services/Storage/server_settings_file.dart';
-import 'package:bifrost/Services/device_service.dart';
-import 'package:bifrost/Services/server_storage_service.dart';
+import 'package:bifrost/services/server/player_uuid_resolver.dart';
+import 'package:bifrost/services/server/server_keys.dart';
+import 'package:bifrost/services/server/server_preferences.dart';
+import 'package:bifrost/services/storage/server_settings_file.dart';
+import 'package:bifrost/services/device_service.dart';
+import 'package:bifrost/services/server_storage_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
 import 'package:shared_preferences/shared_preferences.dart';

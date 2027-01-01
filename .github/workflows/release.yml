@@ -64,7 +64,7 @@ jobs:
         run: |
           rm -rf android/app/src/main/jniLibs
           sed -i '/google_sign_in/d' pubspec.yaml
-          cp lib/Services/google_drive_sync_service_foss.dart lib/Services/google_drive_sync_service.dart
+          cp lib/services/google_drive_sync_service_foss.dart lib/services/google_drive_sync_service.dart
           sed -i '/com.google.gms.google-services/d' android/app/build.gradle.kts android/settings.gradle.kts
       - name: Verify release sources
         run: |
@@ -182,7 +182,7 @@ jobs:
         run: |
           rm -rf android/app/src/main/jniLibs
           sed -i -e '/google_sign_in/d' -e '/extension_google_sign_in_as_googleapis_auth/d' pubspec.yaml
-          cp lib/Services/google_drive_sync_service_foss.dart lib/Services/google_drive_sync_service.dart
+          cp lib/services/google_drive_sync_service_foss.dart lib/services/google_drive_sync_service.dart
           sed -i -e '/com.google.gms.google-services/d' android/app/build.gradle.kts android/settings.gradle.kts
 
       - name: Build FOSS APK

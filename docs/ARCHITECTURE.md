@@ -17,14 +17,14 @@ Bifrost is a Flutter app that turns an Android phone into a Minecraft Java Editi
 
 ```mermaid
 flowchart TD
-    subgraph UI["Flutter UI (lib/Pages, lib/Components)"]
+    subgraph UI["Flutter UI (lib/pages, lib/components)"]
         Home[HomePage / dashboard]
         Server[ServerPage]
         Term[TerminalPage]
         Others[Players / World / Settings / Drive pages]
     end
 
-    subgraph Logic["Dart services (lib/Services)"]
+    subgraph Logic["Dart services (lib/services)"]
         SMS[ServerManagerService<br/>ChangeNotifier singleton]
         Session[ServerSession per server]
         Parse[ConsoleParser · JavaRuntimeResolver<br/>ServerStateLabels]
@@ -130,7 +130,7 @@ Two parts of the service are their own `ChangeNotifier`s: `ServerCreator` (creat
 
 ## ServerManagerService
 
-`lib/Services/server_manager_service.dart` is the single source of truth. Pages call its methods; it delegates the real work and notifies listeners.
+`lib/services/server_manager_service.dart` is the single source of truth. Pages call its methods; it delegates the real work and notifies listeners.
 
 **Public API by area**
 
@@ -155,7 +155,7 @@ Methods that perform an action return an `ActionResult` (`ActionSuccess` or `Act
 
 ## The server monitor
 
-`ServerMonitor` (`lib/Services/Server/server_monitor.dart`), owned by `ServerManagerService`, keeps the UI in sync with the JVM.
+`ServerMonitor` (`lib/services/server/server_monitor.dart`), owned by `ServerManagerService`, keeps the UI in sync with the JVM.
 
 - **Starts** when a server is started, stopped or restarted, when a page calls `refreshServerStatusFor` and the server is active, and on app launch if the foreground service is still running a server (`loadStoredServers` → `_reattachToActiveServer`).
 - **Push (default).** It listens to the `bifrost/local_runtime/events` EventChannel, passing the console offset it already has. On the native side `RuntimeEventStreamer.kt` reads the console buffer in-process every 250 ms and sends an event only when there's new output, the state or message changes, or 2 s have passed (memory usage). No platform-channel calls happen while nothing changes.

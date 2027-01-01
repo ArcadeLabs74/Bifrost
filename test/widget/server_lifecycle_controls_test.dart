@@ -1,12 +1,12 @@
 import 'dart:async';
 
-import 'package:bifrost/Components/material_compat.dart';
-import 'package:bifrost/Components/material_expressive_button.dart';
-import 'package:bifrost/Components/server_lifecycle_controls.dart';
-import 'package:bifrost/Models/action_result.dart';
-import 'package:bifrost/Models/bifrost_server.dart';
-import 'package:bifrost/Models/server_phase.dart';
-import 'package:bifrost/Services/server_manager_service.dart';
+import 'package:bifrost/components/material_compat.dart';
+import 'package:bifrost/components/material_expressive_button.dart';
+import 'package:bifrost/components/server_lifecycle_controls.dart';
+import 'package:bifrost/models/action_result.dart';
+import 'package:bifrost/models/bifrost_server.dart';
+import 'package:bifrost/models/server_phase.dart';
+import 'package:bifrost/services/server_manager_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

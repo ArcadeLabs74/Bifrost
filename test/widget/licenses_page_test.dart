@@ -1,5 +1,5 @@
-import 'package:bifrost/Components/material_compat.dart';
-import 'package:bifrost/Pages/licenses_page.dart';
+import 'package:bifrost/components/material_compat.dart';
+import 'package:bifrost/pages/licenses_page.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 

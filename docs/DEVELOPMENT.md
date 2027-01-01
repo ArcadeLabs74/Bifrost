@@ -30,17 +30,17 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) first. It's the map for everything below
 
 | You're adding… | Put it in… |
 |---|---|
-| A new screen | `lib/Pages/<name>_page.dart`. If it's per-server, add a route constant to `ServerRoutes` and a case in `main.dart`'s `onGenerateRoute` |
-| A reusable widget | `lib/Components/` |
-| A data class | `lib/Models/`, immutable with `copyWith` if needed |
-| Logic with no Flutter or platform dependency (parsing, rules, maths) | `lib/Services/Server/` (or a new focused file) as **pure Dart**, with a unit test |
+| A new screen | `lib/pages/<name>_page.dart`. If it's per-server, add a route constant to `ServerRoutes` and a case in `main.dart`'s `onGenerateRoute` |
+| A reusable widget | `lib/components/` |
+| A data class | `lib/models/`, immutable with `copyWith` if needed |
+| Logic with no Flutter or platform dependency (parsing, rules, maths) | `lib/services/server/` (or a new focused file) as **pure Dart**, with a unit test |
 | A new saved value for a server | A key in `ServerSettingsKeys` and methods in `ServerPreferences` (stored in the server's `bifrost_settings.json`) |
 | A new native capability | A method in the matching Dart wrapper (`LocalRuntimeService`, …) **and** in the Kotlin handler. Pages never use `MethodChannel` directly |
 | A new server type (Fabric, Purpur, …) | A class that `implements ServerJarProvider`, registered in `ServerManagerService._jarProviderFor`, and in Java selection if it needs different rules |
 | An outgoing notification (another webhook, …) | `ServerEventNotifier` |
 | Anything the whole app reacts to | A method or field on `ServerManagerService` that calls `notifyListeners()` |
 
-**Keep `ServerManagerService` a coordinator.** If a new feature needs more than a few lines of logic there, put that logic in its own class under `lib/Services/Server/` and call it. That's how `ConsoleParser`, `JavaRuntimeResolver` and the rest came about.
+**Keep `ServerManagerService` a coordinator.** If a new feature needs more than a few lines of logic there, put that logic in its own class under `lib/services/server/` and call it. That's how `ConsoleParser`, `JavaRuntimeResolver` and the rest came about.
 
 ---
 

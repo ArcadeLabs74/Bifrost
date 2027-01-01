@@ -1,7 +1,7 @@
-import 'package:bifrost/Services/Server/console_parser.dart';
-import 'package:bifrost/Services/Server/server_event_notifier.dart';
-import 'package:bifrost/Services/Server/server_session.dart';
-import 'package:bifrost/Services/Server/server_state_labels.dart';
+import 'package:bifrost/services/server/console_parser.dart';
+import 'package:bifrost/services/server/server_event_notifier.dart';
+import 'package:bifrost/services/server/server_session.dart';
+import 'package:bifrost/services/server/server_state_labels.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
