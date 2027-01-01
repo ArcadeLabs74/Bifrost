@@ -1,4 +1,4 @@
-import 'package:bifrost/Services/Server/java_runtime_resolver.dart';
+import 'package:bifrost/services/server/java_runtime_resolver.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

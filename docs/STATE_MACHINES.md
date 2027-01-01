@@ -17,9 +17,9 @@ Bifrost has a few things that move through a lifecycle. This page lists each one
 
 | Machine | Type | Defined in | Owner |
 |---|---|---|---|
-| Server lifecycle | `enum ServerPhase` | `lib/Models/server_phase.dart` | `ServerManagerService._updateServer` |
-| Server creation | `enum ServerCreationStage` | `lib/Models/server_phase.dart` | `ServerManagerService.createServer` |
-| Drive sync | `enum SyncActivity` | `lib/Models/server_phase.dart` | `ServerManagerService.syncWorldToGoogleDrive` / `downloadAndSyncWorldFromGoogleDrive` |
+| Server lifecycle | `enum ServerPhase` | `lib/models/server_phase.dart` | `ServerManagerService._updateServer` |
+| Server creation | `enum ServerCreationStage` | `lib/models/server_phase.dart` | `ServerManagerService.createServer` |
+| Drive sync | `enum SyncActivity` | `lib/models/server_phase.dart` | `ServerManagerService.syncWorldToGoogleDrive` / `downloadAndSyncWorldFromGoogleDrive` |
 | Monitor | `ServerMonitor` | `ServerManagerService` | `start` / `stop` / `tick` / `handleEvent` |
 | List loading | `isLoadingServers` + `loadErrorMessage` | `ServerManagerService` | `loadStoredServers` |
 
@@ -130,7 +130,7 @@ stateDiagram-v2
 
 ## 4. Server monitor
 
-`ServerMonitor` (`lib/Services/Server/server_monitor.dart`), owned by `ServerManagerService`:
+`ServerMonitor` (`lib/services/server/server_monitor.dart`), owned by `ServerManagerService`:
 
 | Field | Meaning |
 |---|---|
@@ -165,7 +165,7 @@ Pages keep short-lived flags such as `_isLoading`, `_isSaving`, `_isSending`, `_
 
 ## Changing a state machine
 
-1. Change the enum in `lib/Models/server_phase.dart`: the values, labels, guards and `allowedNext`.
+1. Change the enum in `lib/models/server_phase.dart`: the values, labels, guards and `allowedNext`.
 2. Add or adjust tests in `test/unit/server_phase_test.dart` (rules) and `test/unit/server_manager_service_test.dart` (behaviour).
 3. Update the diagram and tables on this page.
 4. Run `flutter test`. The transition tests check that every guarded action leads somewhere allowed and every active phase can fail.

@@ -1,20 +1,20 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:bifrost/Models/action_result.dart';
-import 'package:bifrost/Models/add_server_result.dart';
-import 'package:bifrost/Models/bifrost_server.dart';
-import 'package:bifrost/Models/server_activity.dart';
-import 'package:bifrost/Models/server_phase.dart';
-import 'package:bifrost/Services/Server/drive_sync_coordinator.dart';
-import 'package:bifrost/Services/Server/server_event_notifier.dart';
-import 'package:bifrost/Services/Server/server_keys.dart';
-import 'package:bifrost/Services/Server/server_monitor.dart';
-import 'package:bifrost/Services/Storage/server_settings_file.dart';
-import 'package:bifrost/Services/local_runtime_service.dart';
-import 'package:bifrost/Services/server_manager_service.dart';
-import 'package:bifrost/Services/server_storage_service.dart';
-import 'package:bifrost/Utils/local_runtime_models.dart';
+import 'package:bifrost/models/action_result.dart';
+import 'package:bifrost/models/add_server_result.dart';
+import 'package:bifrost/models/bifrost_server.dart';
+import 'package:bifrost/models/server_activity.dart';
+import 'package:bifrost/models/server_phase.dart';
+import 'package:bifrost/services/server/drive_sync_coordinator.dart';
+import 'package:bifrost/services/server/server_event_notifier.dart';
+import 'package:bifrost/services/server/server_keys.dart';
+import 'package:bifrost/services/server/server_monitor.dart';
+import 'package:bifrost/services/storage/server_settings_file.dart';
+import 'package:bifrost/services/local_runtime_service.dart';
+import 'package:bifrost/services/server_manager_service.dart';
+import 'package:bifrost/services/server_storage_service.dart';
+import 'package:bifrost/utils/local_runtime_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

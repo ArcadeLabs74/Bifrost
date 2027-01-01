@@ -35,7 +35,7 @@ try {
             $contents = $contents -replace '(?m)^.*(?:google_sign_in|com\.google\.gms\.google-services).*\r?\n?', ''
             [IO.File]::WriteAllText($path, $contents)
         }
-        Copy-Item -LiteralPath lib/Services/google_drive_sync_service_foss.dart -Destination lib/Services/google_drive_sync_service.dart -Force
+        Copy-Item -LiteralPath lib/services/google_drive_sync_service_foss.dart -Destination lib/services/google_drive_sync_service.dart -Force
         if ($Offline) { Invoke-FlutterChecked pub get --offline }
         else { Invoke-FlutterChecked pub get }
         Invoke-FlutterChecked analyze --no-pub

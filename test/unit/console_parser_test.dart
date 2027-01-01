@@ -1,4 +1,4 @@
-import 'package:bifrost/Services/Server/console_parser.dart';
+import 'package:bifrost/services/server/console_parser.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

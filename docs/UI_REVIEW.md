@@ -1,6 +1,6 @@
 # UI review
 
-A review of Bifrost's user interface, written in November 2026 from the screen and widget code (`lib/Pages`, `lib/Components`).
+A review of Bifrost's user interface, written in November 2026 from the screen and widget code (`lib/pages`, `lib/components`).
 
 > **Method:** this review comes from reading the code, not from using the app on a device. It is solid on structure, states, accessibility hooks and consistency. It can't judge exact spacing, colour balance on screen, or how animations feel. Check the visual points on a real phone before acting on them.
 
@@ -46,8 +46,18 @@ Items still open are marked **(open)** in the tables below. The rest are done.
 
 ### Material 3 Expressive pass
 
+The home cards and server page share the v1.0.1 Start and Stop layout, with a
+rocket icon for Start and a stop-circle icon for Stop. The buttons expand to
+show their labels when active, and the server phase controls availability.
+Startup tiles respond to world-loading messages and assemble into the live
+badge when the server is ready. The badge settles when the runtime reports
+Stopped. New player avatars ripple through the server overview, and the terminal
+counts unread lines while the reader is away from the live edge.
+
 The dashboard now has a first-server panel, server cards use tonal surfaces and a
 clearer title hierarchy, and Settings has an overview and a more readable appearance section.
+The Licenses screen lists packages alphabetically and opens each package's full
+license text on a separate, selectable reading screen.
 Entry panels and server controls use Flutter's official
 [`material_ui` springs](https://pub.dev/documentation/material_ui/latest/material_ui/Springs-class.html).
 The new motion has no effect on server lifecycle actions and respects both
@@ -113,7 +123,7 @@ Grouped by area; most important first within each.
 |---|---|
 | **Phone portrait only.** (partly: readable width done; two-pane open) Only 2 `LayoutBuilder`s; nothing adapts for tablets, foldables or landscape. | At ≥ 600 dp: a two-column server grid, and the server page as list + detail with the drawer as a `NavigationRail` |
 | **Dark mode only.** `themeMode: ThemeMode.dark` is hard-coded and all three themes are dark. | Add light variants and follow the system setting; keep "always dark" as an option |
-| **No localisation.** (open) All text is hard-coded English. | Move strings to ARB files (`flutter gen-l10n`); start with Hindi or Spanish if there's demand |
+| **Partial localisation.** The dashboard and server controls support Hindi. | Continue translating secondary screens and errors. The controls test checks Hindi labels at 200% text on a 320 dp layout. |
 | **No Material You.** The colours ignore the user's wallpaper on Android 12+. | Optional "Dynamic colour" theme via `dynamic_color` |
 
 ### 6. Navigation and flow

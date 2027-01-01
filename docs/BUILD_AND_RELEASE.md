@@ -67,7 +67,7 @@ F-Droid and Google-free ROMs need a build without Google Play Services. Apply th
 
 1. Delete `android/app/src/main/jniLibs` (prebuilt `libc++_shared.so` and `libunpack200.so`).
 2. Remove `google_sign_in` and `extension_google_sign_in_as_googleapis_auth` from `pubspec.yaml`.
-3. Copy `lib/Services/google_drive_sync_service_foss.dart` over `lib/Services/google_drive_sync_service.dart`.
+3. Copy `lib/services/google_drive_sync_service_foss.dart` over `lib/services/google_drive_sync_service.dart`.
 4. Remove the `com.google.gms.google-services` plugin from `android/app/build.gradle.kts` and `android/settings.gradle.kts`.
 5. `flutter clean && flutter pub get && flutter build apk --release --target-platform android-arm64`.
 

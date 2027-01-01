@@ -1,18 +1,23 @@
 import 'dart:async';
 
-import 'package:bifrost/Components/inline_error_panel.dart';
-import 'package:bifrost/Components/server_card.dart';
-import 'package:bifrost/Components/theme.dart';
-import 'package:bifrost/Models/action_result.dart';
-import 'package:bifrost/Models/bifrost_server.dart';
-import 'package:bifrost/Models/player_record.dart';
-import 'package:bifrost/Pages/google_drive_sync_page.dart';
-import 'package:bifrost/Pages/server_players_page.dart';
-import 'package:bifrost/Pages/server_terminal_page.dart';
-import 'package:bifrost/Pages/server_world_page.dart';
-import 'package:bifrost/Services/google_drive_sync_service.dart';
-import 'package:bifrost/Services/server_manager_service.dart';
-import 'package:bifrost/Components/material_compat.dart';
+import 'package:bifrost/components/inline_error_panel.dart';
+import 'package:bifrost/components/material_expressive_button.dart';
+import 'package:bifrost/components/server_card.dart';
+import 'package:bifrost/components/server_lifecycle_controls.dart';
+import 'package:bifrost/components/server_status_badge.dart';
+import 'package:bifrost/components/theme.dart';
+import 'package:bifrost/models/action_result.dart';
+import 'package:bifrost/models/bifrost_server.dart';
+import 'package:bifrost/models/player_record.dart';
+import 'package:bifrost/models/server_phase.dart';
+import 'package:bifrost/pages/google_drive_sync_page.dart';
+import 'package:bifrost/pages/server_players_page.dart';
+import 'package:bifrost/pages/server_terminal_page.dart';
+import 'package:bifrost/pages/server_world_page.dart';
+import 'package:bifrost/services/google_drive_sync_service.dart';
+import 'package:bifrost/services/server_manager_service.dart';
+import 'package:bifrost/services/server/server_session.dart';
+import 'package:bifrost/components/material_compat.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:googleapis/drive/v3.dart' as drive;
@@ -212,6 +217,8 @@ void main() {
   testWidgets('server card keeps its name and status separate at 200%', (
     WidgetTester tester,
   ) async {
+    final _ServerManager manager = _ServerManager();
+    addTearDown(manager.dispose);
     await _pumpLargeText(
       tester,
       Scaffold(
@@ -221,8 +228,14 @@ void main() {
             name: _server.name,
             version: _server.version,
             serverType: _server.type,
-            statusLabel: 'Restarting',
+            phase: _server.phase,
             memoryLabel: _server.memoryLabel,
+            buildLifecycleControls: (List<Widget> actions) =>
+                ServerLifecycleControls(
+                  server: _server,
+                  serverManager: manager,
+                  trailingActions: actions,
+                ),
           ),
         ),
       ),
@@ -234,9 +247,22 @@ void main() {
       isFalse,
     );
     expect(
-      tester.getTopLeft(find.text('Restarting')).dy,
+      tester.getTopLeft(find.text(_server.status)).dy,
       greaterThan(tester.getBottomLeft(name).dy),
     );
+    for (final IconData icon in <IconData>[
+      Icons.rocket_launch_rounded,
+      Icons.stop_circle_rounded,
+    ]) {
+      final Finder control = find.widgetWithIcon(
+        MaterialExpressiveButton,
+        icon,
+      );
+      expect(control, findsOneWidget);
+      final Size size = tester.getSize(control);
+      expect(size.height, greaterThanOrEqualTo(48));
+      expect(size.width, greaterThanOrEqualTo(48));
+    }
     expect(tester.takeException(), isNull);
   });
 
@@ -256,6 +282,57 @@ void main() {
       greaterThanOrEqualTo(48),
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Jump to live counts new lines while reading older console output', (
+    WidgetTester tester,
+  ) async {
+    final _ServerManager manager = _ServerManager()
+      ..appendLog(List<String>.generate(80, (int i) => 'Line $i\n').join());
+    addTearDown(manager.dispose);
+    await _pumpLargeText(
+      tester,
+      TerminalPage(serverPath: _server.path, serverManager: manager),
+    );
+
+    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, 240));
+    await tester.pumpAndSettle();
+    expect(find.text('Jump to live'), findsOneWidget);
+    manager.appendLog('New line A\nNew line B\n');
+    await tester.pumpAndSettle();
+    expect(find.text('Jump to live · 2 new'), findsOneWidget);
+    await tester.tap(find.text('Jump to live · 2 new'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Jump to live'), findsNothing);
+  });
+
+  testWidgets('startup tiles assemble only when the runtime is running', (
+    WidgetTester tester,
+  ) async {
+    Future<void> show(ServerPhase phase, {bool loaded = false}) async {
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: ServerStatusBadge(
+            phase: phase,
+            hasReportedWorldLoading: loaded,
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    await show(ServerPhase.starting);
+    expect(find.byTooltip('Preparing server'), findsOneWidget);
+    await show(ServerPhase.starting, loaded: true);
+    expect(find.byTooltip('Loading world'), findsOneWidget);
+    expect(find.text('Running'), findsNothing);
+    await show(ServerPhase.running);
+    expect(find.text('Running'), findsOneWidget);
+    await show(ServerPhase.stopping);
+    expect(find.text('Stopping'), findsOneWidget);
+    expect(find.text('Stopped'), findsNothing);
+    await show(ServerPhase.stopped);
+    expect(find.text('Stopped'), findsOneWidget);
   });
 }
 
@@ -330,6 +407,7 @@ const BifrostServer _server = BifrostServer(
 );
 
 class _ServerManager extends ChangeNotifier implements ServerManagerService {
+  final ServerSession _console = ServerSession();
   bool failPlayers = false;
   int exportAttempts = 0;
   int regenerationAttempts = 0;
@@ -382,7 +460,16 @@ class _ServerManager extends ChangeNotifier implements ServerManagerService {
   Future<void> refreshServerStatusFor(String serverPath) async {}
 
   @override
-  String consoleOutputFor(String serverPath) => '';
+  String consoleOutputFor(String serverPath) => _console.consoleOutput;
+
+  @override
+  ({int generation, int lines}) consoleCursorFor(String serverPath) =>
+      _console.consoleCursor;
+
+  void appendLog(String output) {
+    _console.appendConsole(output);
+    notifyListeners();
+  }
 
   @override
   bool get isSyncing => false;

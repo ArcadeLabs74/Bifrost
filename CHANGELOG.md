@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### 1.0.3 candidate (build 4)
+
+- Updated the Start and Stop controls, status indicators, online player display and terminal.
+- Added a licenses page and improved large-text layouts and screen-reader status announcements.
+- Added Hindi translations for the dashboard, server controls, navigation and Settings introduction. Some screens still use English.
+- Standard and FOSS now use lowercase Dart package paths.
+
 ## 1.0.2 (2026-12-22)
 
 ### Highlights
@@ -19,7 +26,7 @@ Full details for every item are in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
 - **Live console and status are pushed from the phone's runtime** instead of being asked for twice a second, which means less battery use and faster updates. If push isn't available, the app falls back to polling.
 - **Each server's settings (Drive link, auto-sync, Discord webhook, known players) are now saved in its own folder** as `bifrost_settings.json`, so they move and get deleted with the server. Existing settings are moved over automatically.
 - Updated `archive` (4.x) and Google Sign-In (`google_sign_in` 7.x).
-- `ServerManagerService` and the Settings page were split into smaller pieces (`ServerMonitor`, `ServerCreator`, `DriveSyncCoordinator`, and the settings sections in `lib/Pages/bifrost_setting_page/`).
+- `ServerManagerService` and the Settings page were split into smaller pieces (`ServerMonitor`, `ServerCreator`, `DriveSyncCoordinator`, and the settings sections in `lib/pages/bifrost_setting_page/`).
 
 ### Fixed: this round
 - **Moving the servers folder** stored each server's root as `…/server/.`, which could make the moved server hard to find.
@@ -83,7 +90,7 @@ Full details for every item are in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
 - `ServerStorageService` split into `ServerPropertiesStore`, `WorldStore` and `PlayerListStore`; large pages split into `part` files.
 - `AGENTS.md` / `CLAUDE.md` for coding agents; `tests.yml` CI workflow; widget tests.
 - New dependency: `dynamic_color` (Material You).
-- `ServerManagerService` was split into focused parts under `lib/Services/Server/`, with a single server monitor and injectable dependencies.
+- `ServerManagerService` was split into focused parts under `lib/services/server/`, with a single server monitor and injectable dependencies.
 - New: `ServerStorageService.replaceWorld`, `PlayerUuidResolver`, `ServerPreferences.clearServer`, `DeviceService.maxServerRamMb`.
 - `crypto` is now a direct dependency (it was already in the lock file).
 - Unit tests in `test/unit/`; developer docs in `docs/`.

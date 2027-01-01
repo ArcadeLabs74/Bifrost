@@ -221,7 +221,7 @@ rm -rf android/app/src/main/jniLibs
 sed -i -e '/google_sign_in/d' -e '/extension_google_sign_in_as_googleapis_auth/d' pubspec.yaml
 
 # 3. Swap in the GMS-free FOSS Google Drive Sync stub
-cp lib/Services/google_drive_sync_service_foss.dart lib/Services/google_drive_sync_service.dart
+cp lib/services/google_drive_sync_service_foss.dart lib/services/google_drive_sync_service.dart
 
 # 4. Strip the Google Services Gradle plugin
 sed -i -e '/com.google.gms.google-services/d' android/app/build.gradle.kts android/settings.gradle.kts

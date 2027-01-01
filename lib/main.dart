@@ -1,15 +1,17 @@
+import 'package:bifrost/l10n/strings.dart';
+import 'package:bifrost/l10n/app_localizations.dart';
 import 'package:dynamic_color/dynamic_color.dart';
-import 'package:bifrost/Components/material_compat.dart';
-import 'package:bifrost/Components/server_navigation_drawer.dart';
-import 'package:bifrost/Components/theme.dart';
-import 'package:bifrost/Pages/bifrost_dashboard.dart';
-import 'package:bifrost/Pages/server_page.dart';
-import 'package:bifrost/Pages/server_players_page.dart';
-import 'package:bifrost/Pages/server_settings_page.dart';
-import 'package:bifrost/Pages/server_terminal_page.dart';
-import 'package:bifrost/Pages/server_world_page.dart';
-import 'package:bifrost/Services/server_manager_service.dart';
-import 'package:bifrost/Utils/settings_repository.dart';
+import 'package:bifrost/components/material_compat.dart';
+import 'package:bifrost/components/server_navigation_drawer.dart';
+import 'package:bifrost/components/theme.dart';
+import 'package:bifrost/pages/bifrost_dashboard.dart';
+import 'package:bifrost/pages/server_page.dart';
+import 'package:bifrost/pages/server_players_page.dart';
+import 'package:bifrost/pages/server_settings_page.dart';
+import 'package:bifrost/pages/server_terminal_page.dart';
+import 'package:bifrost/pages/server_world_page.dart';
+import 'package:bifrost/services/server_manager_service.dart';
+import 'package:bifrost/utils/settings_repository.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -38,6 +40,8 @@ class BifrostApp extends StatelessWidget {
             final String currentTheme = AppSettings.themeNotifier.value;
             return MaterialApp(
           title: 'Bifrost',
+          localizationsDelegates: appDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           debugShowCheckedModeBanner: false,
           themeMode: AppTheme.themeModeFrom(AppSettings.themeModeNotifier.value),
           theme: AppTheme.buildTheme(
