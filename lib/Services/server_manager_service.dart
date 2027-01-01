@@ -173,6 +173,12 @@ class ServerManagerService extends ChangeNotifier
   String consoleOutputFor(String serverPath) =>
       _sessions[serverPath]?.consoleOutput ?? '';
 
+  ({int generation, int lines}) consoleCursorFor(String serverPath) =>
+      _sessions[serverPath]?.consoleCursor ?? (generation: 0, lines: 0);
+
+  bool hasReportedWorldLoadingFor(String serverPath) =>
+      _sessions[serverPath]?.hasReportedWorldLoading ?? false;
+
   List<String> knownPlayersFor(String serverPath) =>
       _sessions[serverPath]?.sortedKnownPlayers ?? <String>[];
 
@@ -710,7 +716,8 @@ class ServerManagerService extends ChangeNotifier
   void applyConsoleOutput(String serverPath, LocalConsoleOutput console) {
     final ServerSession session = _session(serverPath);
     final int lastOffset = session.consoleOffset;
-    if (console.reset || console.totalWritten < lastOffset) {
+    final bool reset = console.reset || console.totalWritten < lastOffset;
+    if (reset) {
       session.replaceConsole(console.output);
     } else {
       session.appendConsole(console.output);
@@ -718,6 +725,8 @@ class ServerManagerService extends ChangeNotifier
     session.consoleOffset = console.totalWritten;
     if (console.output.isNotEmpty) {
       _ingestConsole(serverPath, console.output);
+    }
+    if (reset || console.output.isNotEmpty) {
       notifyListeners();
     }
   }

@@ -1,18 +1,21 @@
 part of '../server_page.dart';
 
 class _HeroPanel extends StatelessWidget {
-  const _HeroPanel({required this.server});
+  const _HeroPanel({required this.server, required this.onlinePlayers});
 
   final BifrostServer server;
+  final List<String> onlinePlayers;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme colors = theme.colorScheme;
+    final bool reduceMotion =
+        AppSettings.disableAnimations || MediaQuery.disableAnimationsOf(context);
 
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0.0, end: 1.0),
-      duration: const Duration(milliseconds: 3000),
+      duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 3000),
       curve: ExpressiveMotion.slowEffects,
       builder: (BuildContext context, double value, Widget? child) {
         return Container(
@@ -57,6 +60,7 @@ class _HeroPanel extends StatelessWidget {
               color: colors.onPrimaryContainer,
             ),
           ),
+          _OnlineAvatars(key: ValueKey<String>(server.path), players: onlinePlayers),
         ],
       ),
     );
@@ -153,10 +157,12 @@ class _ServerDetailsPanel extends StatelessWidget {
   const _ServerDetailsPanel({
     required this.server,
     required this.serverManager,
+    required this.onlinePlayers,
   });
 
   final BifrostServer server;
   final ServerManagerService serverManager;
+  final List<String> onlinePlayers;
 
   @override
   Widget build(BuildContext context) {
@@ -168,7 +174,6 @@ class _ServerDetailsPanel extends StatelessWidget {
         ? (memoryMb > 0 ? '$memoryMb MB' : 'Querying...')
         : 'Offline';
 
-    final List<String> onlinePlayers = serverManager.onlinePlayersFor(server.path);
     final String playersText = server.isOnline
         ? (onlinePlayers.isEmpty
             ? '0 online'
@@ -306,48 +311,6 @@ class _ServerDetailsPanel extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _StatusPill extends StatelessWidget {
-  const _StatusPill({
-    required this.label,
-    required this.isOnline,
-  });
-
-  final String label;
-  final bool isOnline;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final ColorScheme colors = theme.colorScheme;
-
-    return Semantics(
-      label: 'Status: $label',
-      excludeSemantics: true,
-      child: AnimatedContainer(
-      duration: const Duration(milliseconds: 300),
-      curve: ExpressiveMotion.defaultEffects,
-      decoration: BoxDecoration(
-        color:
-            isOnline ? colors.primaryContainer : colors.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Text(
-          label,
-          style: theme.textTheme.labelLarge?.copyWith(
-            color: isOnline
-                ? colors.onPrimaryContainer
-                : colors.onSurfaceVariant,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-      ),
-    ),
     );
   }
 }

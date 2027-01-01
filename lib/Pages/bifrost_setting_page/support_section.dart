@@ -66,17 +66,12 @@ class _SupportSection extends StatelessWidget {
               dense: true,
               leading: Icon(Icons.description_rounded, color: colors.primary),
               title: Text('Licenses', style: subheadingStyle),
-              subtitle: Text(
-                'View licenses for Bifrost and its dependencies',
-                style: subtextStyle,
-              ),
               trailing: const Icon(Icons.chevron_right_rounded, size: 18),
               onTap: () {
-                showLicensePage(
-                  context: context,
-                  applicationName: 'Bifrost',
-                  applicationVersion: '1.0.0',
-                  applicationLegalese: '© 2026 Arcade Labs',
+                Navigator.of(context).push<void>(
+                  MaterialPageRoute<void>(
+                    builder: (BuildContext context) => const LicensesPage(),
+                  ),
                 );
               },
             ),

@@ -16,6 +16,16 @@ class ServerSession {
   /// Total bytes the native side had written when we last read the console.
   int consoleOffset = 0;
 
+  int _consoleGeneration = 0;
+  int _consoleLineCount = 0;
+  bool _consoleLineHasText = false;
+
+  /// Counts lines independently of the capped scrollback buffer.
+  ({int generation, int lines}) get consoleCursor =>
+      (generation: _consoleGeneration, lines: _consoleLineCount);
+
+  bool hasReportedWorldLoading = false;
+
   /// Guards against overlapping console fetches over the platform channel.
   bool consoleFetchInFlight = false;
 
@@ -66,13 +76,18 @@ class ServerSession {
 
   /// Clears console and presence state before a fresh launch.
   void resetForLaunch() {
-    consoleOutput = '';
+    replaceConsole('');
     consoleOffset = 0;
     onlinePlayers.clear();
+    hasReportedWorldLoading = false;
   }
 
   /// Replaces the console buffer, keeping only the newest lines.
   void replaceConsole(String output) {
+    _consoleGeneration++;
+    _consoleLineCount = 0;
+    _consoleLineHasText = false;
+    _recordConsoleLines(output);
     consoleOutput = ConsoleParser.capLines(output);
   }
 
@@ -81,7 +96,29 @@ class ServerSession {
     if (output.isEmpty) {
       return;
     }
+    if (!hasReportedWorldLoading) {
+      final String lastLine = consoleOutput.substring(consoleOutput.lastIndexOf('\n') + 1);
+      hasReportedWorldLoading = ConsoleParser.reportsWorldLoading(
+        ConsoleParser.cleanLine(lastLine + output.split('\n').first),
+      );
+    }
+    _recordConsoleLines(output);
     consoleOutput = ConsoleParser.capLines(consoleOutput + output);
+  }
+
+  void _recordConsoleLines(String output) {
+    final List<String> lines = output.split('\n');
+    for (int index = 0; index < lines.length; index++) {
+      if (index != 0) _consoleLineHasText = false;
+      final String line = ConsoleParser.cleanLine(lines[index]).trim();
+      if (!_consoleLineHasText && line.isNotEmpty) {
+        _consoleLineCount++;
+        _consoleLineHasText = true;
+      }
+      if (!hasReportedWorldLoading) {
+        hasReportedWorldLoading = ConsoleParser.reportsWorldLoading(line);
+      }
+    }
   }
 
   /// Applies join/leave events in order. Returns true if the online set changed.

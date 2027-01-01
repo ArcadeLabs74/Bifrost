@@ -6,6 +6,7 @@ Bifrost is a Flutter app that runs a Minecraft Java Edition server on an Android
 |---|---|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Understand how the app fits together: layers, folders, state, the server monitor, key flows, storage |
 | [NATIVE_RUNTIME.md](NATIVE_RUNTIME.md) | Understand how Java runs on Android: bundled runtimes, the C launcher, foreground service, platform channels |
+| [Rune runtime blueprint](MOBILE_RUNTIME_BLUEPRINT.md) | Plan reproducible RuneJDK builds, faster restarts, recoverable updates, and device benchmarks |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | Add a feature, follow the conventions, write and run tests, see the roadmap |
 | [BUILD_AND_RELEASE.md](BUILD_AND_RELEASE.md) | Build the standard or FOSS APK, sign it, publish a release, keep F-Droid working |
 | [STATE_MACHINES.md](STATE_MACHINES.md) | Understand the server lifecycle, creation and sync state machines, and their rules |

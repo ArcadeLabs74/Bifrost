@@ -1,5 +1,7 @@
 import 'package:bifrost/Components/expressive_motion.dart';
 import 'package:bifrost/Components/wavy_linear_progress_indicator.dart';
+import 'package:bifrost/Components/server_status_badge.dart';
+import 'package:bifrost/Models/server_phase.dart';
 import 'package:bifrost/Services/file_manager_service.dart';
 import 'package:bifrost/Utils/settings_repository.dart';
 import 'package:flutter/foundation.dart';
@@ -11,14 +13,14 @@ class ServerCard extends StatefulWidget {
     required this.name,
     required this.version,
     required this.serverType,
-    required this.statusLabel,
+    required this.phase,
+    this.hasReportedWorldLoading = false,
     required this.memoryLabel,
     this.serverPath,
     this.onDelete,
-    this.lifecycleControls,
+    required this.buildLifecycleControls,
     this.onOpenDashboard,
     this.isBusy = false,
-    this.isOnline = false,
     this.consoleLabel = 'Ready',
     this.runtimeMessage,
   });
@@ -26,14 +28,15 @@ class ServerCard extends StatefulWidget {
   final String name;
   final String version;
   final String serverType;
-  final String statusLabel;
+  final ServerPhase phase;
+  final bool hasReportedWorldLoading;
   final String memoryLabel;
   final String? serverPath;
   final VoidCallback? onDelete;
-  final Widget? lifecycleControls;
+  final Widget Function(List<Widget> trailingActions) buildLifecycleControls;
   final VoidCallback? onOpenDashboard;
   final bool isBusy;
-  final bool isOnline;
+  bool get isOnline => phase.isOnline;
   final String consoleLabel;
   final String? runtimeMessage;
 
@@ -83,9 +86,9 @@ class _ServerCardState extends State<ServerCard> {
     final ThemeData theme = Theme.of(context);
     final ColorScheme colors = theme.colorScheme;
     final bool largeText = MediaQuery.textScalerOf(context).scale(14) >= 21;
-    final Widget status = _StatusBadge(
-      label: widget.statusLabel,
-      isOnline: widget.isOnline,
+    final Widget status = ServerStatusBadge(
+      phase: widget.phase,
+      hasReportedWorldLoading: widget.hasReportedWorldLoading,
     );
 
     return AnimatedScale(
@@ -184,32 +187,27 @@ class _ServerCardState extends State<ServerCard> {
                   ],
                 ),
                 const SizedBox(height: 14),
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: widget.lifecycleControls ?? const SizedBox.shrink(),
+                widget.buildLifecycleControls(<Widget>[
+                  IconButton(
+                    onPressed: widget.serverPath == null
+                        ? null
+                        : () => _openServerFolder(context),
+                    tooltip: 'Open Folder',
+                    icon: const Icon(Icons.folder_open_rounded),
+                    style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
+                  ),
+                  IconButton(
+                    onPressed: widget.isBusy || widget.isOnline
+                        ? null
+                        : widget.onDelete,
+                    tooltip: 'Delete',
+                    icon: const Icon(Icons.delete_outline_rounded),
+                    style: IconButton.styleFrom(
+                      foregroundColor: colors.error,
+                      minimumSize: const Size(48, 48),
                     ),
-                    IconButton(
-                      onPressed: widget.serverPath == null
-                          ? null
-                          : () => _openServerFolder(context),
-                      tooltip: 'Open Folder',
-                      icon: const Icon(Icons.folder_open_rounded),
-                      style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
-                    ),
-                    IconButton(
-                      onPressed: widget.isBusy || widget.isOnline
-                          ? null
-                          : widget.onDelete,
-                      tooltip: 'Delete',
-                      icon: const Icon(Icons.delete_outline_rounded),
-                      style: IconButton.styleFrom(
-                        foregroundColor: colors.error,
-                        minimumSize: const Size(48, 48),
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ]),
                 if (widget.runtimeMessage != null &&
                     widget.runtimeMessage!.trim().isNotEmpty) ...<Widget>[
                   const SizedBox(height: 12),
@@ -233,112 +231,6 @@ class _ServerCardState extends State<ServerCard> {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _StatusBadge extends StatefulWidget {
-  const _StatusBadge({
-    required this.label,
-    required this.isOnline,
-  });
-
-  final String label;
-  final bool isOnline;
-
-  @override
-  State<_StatusBadge> createState() => _StatusBadgeState();
-}
-
-class _StatusBadgeState extends State<_StatusBadge>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _pulseController;
-  late final Animation<double> _pulseAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _pulseController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1500),
-    );
-    _pulseAnimation = Tween<double>(begin: 1.0, end: 1.6).animate(
-      CurvedAnimation(
-        parent: _pulseController,
-        curve: ExpressiveMotion.slowEffects,
-      ),
-    );
-    if (widget.isOnline && !AppSettings.disableAnimations) {
-      _pulseController.repeat(reverse: true);
-    }
-  }
-
-  @override
-  void didUpdateWidget(_StatusBadge oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.isOnline && !AppSettings.disableAnimations && !_pulseController.isAnimating) {
-      _pulseController.repeat(reverse: true);
-    } else if ((!widget.isOnline || AppSettings.disableAnimations) && _pulseController.isAnimating) {
-      _pulseController.stop();
-      _pulseController.reset();
-    }
-  }
-
-  @override
-  void dispose() {
-    _pulseController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final ColorScheme colors = theme.colorScheme;
-
-    return Semantics(
-      label: 'Status: ${widget.label}',
-      excludeSemantics: true,
-      child: AnimatedContainer(
-      duration: AppSettings.disableAnimations ? Duration.zero : const Duration(milliseconds: 300),
-      curve: ExpressiveMotion.defaultEffects,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: widget.isOnline
-            ? colors.primaryContainer
-            : colors.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          ScaleTransition(
-            scale: widget.isOnline
-                ? _pulseAnimation
-                : const AlwaysStoppedAnimation<double>(1.0),
-            child: Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(
-                color: widget.isOnline ? colors.primary : colors.outline,
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
-          const SizedBox(width: 6),
-          Flexible(
-            child: Text(
-              widget.label,
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: widget.isOnline
-                    ? colors.onPrimaryContainer
-                    : colors.onSurfaceVariant,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        ],
-      ),
-    ),
     );
   }
 }

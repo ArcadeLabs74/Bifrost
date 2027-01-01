@@ -8,6 +8,8 @@ import 'dart:math' as math;
 import 'dart:convert';
 
 import 'package:bifrost/Components/server_lifecycle_controls.dart';
+import 'package:bifrost/Components/server_status_badge.dart';
+import 'package:bifrost/Models/server_phase.dart';
 import 'package:bifrost/Components/server_navigation_drawer.dart';
 import 'package:bifrost/Components/material_expressive_button.dart';
 import 'package:bifrost/Models/bifrost_server.dart';
@@ -18,10 +20,12 @@ import 'package:bifrost/Services/google_drive_sync_service.dart';
 import 'package:bifrost/Utils/error_text.dart';
 import 'package:bifrost/Utils/settings_repository.dart';
 import 'package:bifrost/Components/material_compat.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:googleapis/drive/v3.dart' as drive;
 
 part 'server_page/info_panels.dart';
+part 'server_page/online_avatars.dart';
 part 'server_page/cloud_sync_panel.dart';
 part 'server_page/activity_panel.dart';
 
@@ -437,9 +441,9 @@ class _ServerPageState extends State<ServerPage>
               listenable: widget.serverManager,
               builder: (BuildContext context, Widget? child) {
                 final BifrostServer? server = widget.serverManager.serverByPath(widget.serverPath);
-                return _StatusPill(
-                  label: server?.status ?? 'Offline',
-                  isOnline: server?.isOnline ?? false,
+                return ServerStatusBadge(
+                  phase: server?.phase ?? ServerPhase.offline,
+                  hasReportedWorldLoading: widget.serverManager.hasReportedWorldLoadingFor(widget.serverPath),
                 );
               },
             ),
@@ -469,11 +473,18 @@ class _ServerPageState extends State<ServerPage>
           final ThemeData theme = Theme.of(context);
           final ColorScheme colors = theme.colorScheme;
           final int totalSections = _isShared ? 6 : 5;
+          final List<String> onlinePlayers = server.isOnline
+              ? widget.serverManager.onlinePlayersFor(server.path)
+              : const <String>[];
 
           return ListView(
             padding: const EdgeInsets.all(12),
             children: <Widget>[
-              _staggeredChild(0, totalSections, _HeroPanel(server: server)),
+              _staggeredChild(
+                0,
+                totalSections,
+                _HeroPanel(server: server, onlinePlayers: onlinePlayers),
+              ),
               const SizedBox(height: 12),
               _staggeredChild(
                 1,
@@ -528,6 +539,7 @@ class _ServerPageState extends State<ServerPage>
                 _ServerDetailsPanel(
                   server: server,
                   serverManager: widget.serverManager,
+                  onlinePlayers: onlinePlayers,
                 ),
               ),
               const SizedBox(height: 12),

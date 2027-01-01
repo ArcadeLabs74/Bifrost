@@ -91,6 +91,14 @@ class ConsoleParser {
     r'^\s+at\s+[\w.$<>]+\(|^Caused by:|^Exception in thread|^\s*\.\.\. \d+ more',
   );
 
+  static final RegExp _worldLoadingPattern = RegExp(
+    r'(?:^|\]:?\s+)(?:Preparing level\b|Preparing start region\b|Preparing spawn area\b)',
+    caseSensitive: false,
+  );
+
+  static bool reportsWorldLoading(String cleanedLine) =>
+      _worldLoadingPattern.hasMatch(cleanedLine);
+
   /// Console text split into display lines, with colour codes removed.
   static List<String> displayLines(String output) {
     if (output.isEmpty) {

@@ -46,12 +46,18 @@ Items still open are marked **(open)** in the tables below. The rest are done.
 
 ### Material 3 Expressive pass
 
-The home cards and server page share a Material 3 server control. The button
-cross-fades between Start, Stop, and the active transition label in place.
-Reduced motion keeps the label and uses a static icon during transitions.
+The home cards and server page share the v1.0.1 Start and Stop layout, with a
+rocket icon for Start and a stop-circle icon for Stop. The buttons expand to
+show their labels when active, and the server phase controls availability.
+Startup tiles respond to world-loading messages and assemble into the live
+badge when the server is ready. The badge settles when the runtime reports
+Stopped. New player avatars ripple through the server overview, and the terminal
+counts unread lines while the reader is away from the live edge.
 
 The dashboard now has a first-server panel, server cards use tonal surfaces and a
 clearer title hierarchy, and Settings has an overview and a more readable appearance section.
+The Licenses screen lists packages alphabetically and opens each package's full
+license text on a separate, selectable reading screen.
 Entry panels and server controls use Flutter's official
 [`material_ui` springs](https://pub.dev/documentation/material_ui/latest/material_ui/Springs-class.html).
 The new motion has no effect on server lifecycle actions and respects both

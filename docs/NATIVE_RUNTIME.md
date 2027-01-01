@@ -60,6 +60,8 @@ Each runtime is split into an architecture-specific part (`bin-arm64`) and a sha
 
 These archives make up most of the APK's size, and only **arm64-v8a** binaries are bundled.
 
+See the [Rune runtime blueprint](MOBILE_RUNTIME_BLUEPRINT.md) for the RuneJRE 8 build plan, proposed startup and recovery improvements, and device benchmark matrix.
+
 ---
 
 ## Choosing a Java version

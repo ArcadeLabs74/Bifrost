@@ -6,6 +6,7 @@ import 'package:bifrost/Utils/error_text.dart';
 import 'package:bifrost/Components/onboarding_bottom_sheet.dart';
 import 'package:bifrost/Components/theme.dart';
 import 'package:bifrost/Pages/google_drive_sync_page.dart';
+import 'package:bifrost/Pages/licenses_page.dart';
 import 'package:bifrost/Services/battery_optimization_service.dart';
 import 'package:bifrost/Services/device_service.dart';
 import 'package:bifrost/Services/google_drive_sync_service.dart';

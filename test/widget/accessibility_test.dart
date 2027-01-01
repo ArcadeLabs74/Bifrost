@@ -4,16 +4,19 @@ import 'package:bifrost/Components/inline_error_panel.dart';
 import 'package:bifrost/Components/material_expressive_button.dart';
 import 'package:bifrost/Components/server_card.dart';
 import 'package:bifrost/Components/server_lifecycle_controls.dart';
+import 'package:bifrost/Components/server_status_badge.dart';
 import 'package:bifrost/Components/theme.dart';
 import 'package:bifrost/Models/action_result.dart';
 import 'package:bifrost/Models/bifrost_server.dart';
 import 'package:bifrost/Models/player_record.dart';
+import 'package:bifrost/Models/server_phase.dart';
 import 'package:bifrost/Pages/google_drive_sync_page.dart';
 import 'package:bifrost/Pages/server_players_page.dart';
 import 'package:bifrost/Pages/server_terminal_page.dart';
 import 'package:bifrost/Pages/server_world_page.dart';
 import 'package:bifrost/Services/google_drive_sync_service.dart';
 import 'package:bifrost/Services/server_manager_service.dart';
+import 'package:bifrost/Services/Server/server_session.dart';
 import 'package:bifrost/Components/material_compat.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -225,12 +228,14 @@ void main() {
             name: _server.name,
             version: _server.version,
             serverType: _server.type,
-            statusLabel: _server.status,
+            phase: _server.phase,
             memoryLabel: _server.memoryLabel,
-            lifecycleControls: ServerLifecycleControls(
-              server: _server,
-              serverManager: manager,
-            ),
+            buildLifecycleControls: (List<Widget> actions) =>
+                ServerLifecycleControls(
+                  server: _server,
+                  serverManager: manager,
+                  trailingActions: actions,
+                ),
           ),
         ),
       ),
@@ -277,6 +282,57 @@ void main() {
       greaterThanOrEqualTo(48),
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Jump to live counts new lines while reading older console output', (
+    WidgetTester tester,
+  ) async {
+    final _ServerManager manager = _ServerManager()
+      ..appendLog(List<String>.generate(80, (int i) => 'Line $i\n').join());
+    addTearDown(manager.dispose);
+    await _pumpLargeText(
+      tester,
+      TerminalPage(serverPath: _server.path, serverManager: manager),
+    );
+
+    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, 240));
+    await tester.pumpAndSettle();
+    expect(find.text('Jump to live'), findsOneWidget);
+    manager.appendLog('New line A\nNew line B\n');
+    await tester.pumpAndSettle();
+    expect(find.text('Jump to live · 2 new'), findsOneWidget);
+    await tester.tap(find.text('Jump to live · 2 new'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Jump to live'), findsNothing);
+  });
+
+  testWidgets('startup tiles assemble only when the runtime is running', (
+    WidgetTester tester,
+  ) async {
+    Future<void> show(ServerPhase phase, {bool loaded = false}) async {
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: ServerStatusBadge(
+            phase: phase,
+            hasReportedWorldLoading: loaded,
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    await show(ServerPhase.starting);
+    expect(find.byTooltip('Preparing server'), findsOneWidget);
+    await show(ServerPhase.starting, loaded: true);
+    expect(find.byTooltip('Loading world'), findsOneWidget);
+    expect(find.text('Running'), findsNothing);
+    await show(ServerPhase.running);
+    expect(find.text('Running'), findsOneWidget);
+    await show(ServerPhase.stopping);
+    expect(find.text('Stopping'), findsOneWidget);
+    expect(find.text('Stopped'), findsNothing);
+    await show(ServerPhase.stopped);
+    expect(find.text('Stopped'), findsOneWidget);
   });
 }
 
@@ -351,6 +407,7 @@ const BifrostServer _server = BifrostServer(
 );
 
 class _ServerManager extends ChangeNotifier implements ServerManagerService {
+  final ServerSession _console = ServerSession();
   bool failPlayers = false;
   int exportAttempts = 0;
   int regenerationAttempts = 0;
@@ -403,7 +460,16 @@ class _ServerManager extends ChangeNotifier implements ServerManagerService {
   Future<void> refreshServerStatusFor(String serverPath) async {}
 
   @override
-  String consoleOutputFor(String serverPath) => '';
+  String consoleOutputFor(String serverPath) => _console.consoleOutput;
+
+  @override
+  ({int generation, int lines}) consoleCursorFor(String serverPath) =>
+      _console.consoleCursor;
+
+  void appendLog(String output) {
+    _console.appendConsole(output);
+    notifyListeners();
+  }
 
   @override
   bool get isSyncing => false;

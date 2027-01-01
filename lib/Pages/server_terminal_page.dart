@@ -7,6 +7,7 @@ import 'package:bifrost/Models/bifrost_server.dart';
 import 'package:bifrost/Services/Server/console_parser.dart';
 import 'package:bifrost/Services/server_manager_service.dart';
 import 'package:bifrost/Components/material_compat.dart';
+import 'package:bifrost/Utils/settings_repository.dart';
 import 'package:flutter/services.dart';
 
 class TerminalPage extends StatefulWidget {
@@ -58,10 +59,13 @@ class _TerminalPageState extends State<TerminalPage> {
   final FocusNode _commandFocus = FocusNode();
   bool _showFilter = false;
   bool _showJumpToLatest = false;
+  int _unreadLines = 0;
+  late ({int generation, int lines}) _seenConsole;
 
   @override
   void initState() {
     super.initState();
+    _seenConsole = widget.serverManager.consoleCursorFor(widget.serverPath);
     widget.serverManager.addListener(_refresh);
     _scrollController.addListener(_onScroll);
     // Fetches status and console once, and resumes ServerManagerService's
@@ -69,9 +73,28 @@ class _TerminalPageState extends State<TerminalPage> {
     widget.serverManager.refreshServerStatusFor(widget.serverPath);
   }
 
+  @override
+  void didUpdateWidget(TerminalPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.serverManager != widget.serverManager ||
+        oldWidget.serverPath != widget.serverPath) {
+      oldWidget.serverManager.removeListener(_refresh);
+      widget.serverManager.addListener(_refresh);
+      _seenConsole = widget.serverManager.consoleCursorFor(widget.serverPath);
+      _unreadLines = 0;
+      widget.serverManager.refreshServerStatusFor(widget.serverPath);
+    }
+  }
+
   void _refresh() {
     if (mounted) {
-      setState(() {});
+      final cursor = widget.serverManager.consoleCursorFor(widget.serverPath);
+      setState(() {
+        if (!_showJumpToLatest || cursor.generation != _seenConsole.generation) {
+          _seenConsole = cursor;
+        }
+        _unreadLines = cursor.lines - _seenConsole.lines;
+      });
     }
   }
 
@@ -79,9 +102,13 @@ class _TerminalPageState extends State<TerminalPage> {
   /// means the user has scrolled up to read older output.
   void _onScroll() {
     final bool show =
-        _scrollController.hasClients && _scrollController.offset > 80;
+        _scrollController.hasClients && _scrollController.offset > 12;
     if (show != _showJumpToLatest) {
-      setState(() => _showJumpToLatest = show);
+      setState(() {
+        _showJumpToLatest = show;
+        _seenConsole = widget.serverManager.consoleCursorFor(widget.serverPath);
+        _unreadLines = 0;
+      });
     }
   }
 
@@ -89,7 +116,8 @@ class _TerminalPageState extends State<TerminalPage> {
     if (!_scrollController.hasClients) {
       return;
     }
-    final bool reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final bool reduceMotion =
+        AppSettings.disableAnimations || MediaQuery.disableAnimationsOf(context);
     if (reduceMotion) {
       _scrollController.jumpTo(0);
     } else {
@@ -99,6 +127,50 @@ class _TerminalPageState extends State<TerminalPage> {
         curve: ExpressiveMotion.defaultEffects,
       );
     }
+  }
+
+  Widget _jumpToLivePill(BuildContext context) {
+    final Widget? pill = _showJumpToLatest
+        ? FilledButton.tonalIcon(
+            onPressed: _jumpToLatest,
+            icon: const Icon(Icons.arrow_downward_rounded),
+            label: Text(
+              _unreadLines == 0
+                  ? 'Jump to live'
+                  : 'Jump to live · $_unreadLines new',
+            ),
+            style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+          )
+        : null;
+    final bool reduceMotion =
+        AppSettings.disableAnimations || MediaQuery.disableAnimationsOf(context);
+    if (reduceMotion) return pill ?? const SizedBox.shrink();
+
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 150),
+      switchInCurve: ExpressiveMotion.fastEffects,
+      switchOutCurve: Curves.easeIn,
+      layoutBuilder: (Widget? current, List<Widget> previous) => Stack(
+        alignment: AlignmentDirectional.bottomEnd,
+        children: <Widget>[
+          for (final Widget outgoing in previous)
+            ExcludeSemantics(child: IgnorePointer(child: outgoing)),
+          ?current,
+        ],
+      ),
+      transitionBuilder: (Widget child, Animation<double> animation) =>
+          FadeTransition(
+            opacity: animation,
+            child: ScaleTransition(
+              alignment: AlignmentDirectional.bottomEnd.resolve(
+                Directionality.of(context),
+              ),
+              scale: Tween<double>(begin: 0.82, end: 1).animate(animation),
+              child: child,
+            ),
+          ),
+      child: pill,
+    );
   }
 
   /// Back to this server's dashboard, which is always underneath sections.
@@ -338,17 +410,15 @@ class _TerminalPageState extends State<TerminalPage> {
                             ),
                           ),
                         ),
-                        if (_showJumpToLatest)
-                          Positioned(
-                            right: 10,
-                            bottom: 10,
-                            child: FloatingActionButton.small(
-                              heroTag: null,
-                              onPressed: _jumpToLatest,
-                              tooltip: 'Jump to latest',
-                              child: const Icon(Icons.arrow_downward_rounded),
-                            ),
+                        PositionedDirectional(
+                          start: 10,
+                          end: 10,
+                          bottom: 10,
+                          child: Align(
+                            alignment: AlignmentDirectional.bottomEnd,
+                            child: _jumpToLivePill(context),
                           ),
+                        ),
                       ],
                     ),
                   ),

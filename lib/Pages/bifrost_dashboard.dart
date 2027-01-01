@@ -297,19 +297,21 @@ class _HomePageState extends State<HomePage>
                             name: server.name,
                             version: server.version,
                             serverType: server.type,
-                            statusLabel: server.status,
+                            phase: server.phase,
+                            hasReportedWorldLoading: _serverManager.hasReportedWorldLoadingFor(server.path),
                             memoryLabel: server.memoryLabel,
                             serverPath: server.path,
-                            isOnline: server.isOnline,
                             isBusy: _serverManager.isCreatingServer || server.isBusy,
                             consoleLabel: server.consoleLabel,
                             runtimeMessage: server.runtimeMessage,
-                            lifecycleControls: ServerLifecycleControls(
-                              key: ValueKey<String>(server.path),
-                              server: server,
-                              serverManager: _serverManager,
-                              enabled: !_serverManager.isCreatingServer,
-                            ),
+                            buildLifecycleControls: (List<Widget> actions) =>
+                                ServerLifecycleControls(
+                                  key: ValueKey<String>(server.path),
+                                  server: server,
+                                  serverManager: _serverManager,
+                                  enabled: !_serverManager.isCreatingServer,
+                                  trailingActions: actions,
+                                ),
                             onDelete: _serverManager.isCreatingServer
                                 ? null
                                 : () {

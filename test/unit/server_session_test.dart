@@ -63,6 +63,32 @@ void main() {
       final List<String> lines = session.consoleOutput.split('\n');
       expect(lines.length, ConsoleParser.maxConsoleLines);
       expect(lines.last, 'newest');
+      expect(session.consoleCursor.lines, ConsoleParser.maxConsoleLines + 1);
+    });
+
+    test('the unread cursor counts split lines once and resets on replacement', () {
+      final ServerSession session = ServerSession();
+      session.appendConsole('Par');
+      session.appendConsole('tial\r\n\nNext');
+      session.appendConsole(' line\r\n');
+
+      expect(session.consoleCursor, (generation: 0, lines: 2));
+      session.replaceConsole('Restored output\n');
+      expect(session.consoleCursor, (generation: 1, lines: 1));
+      session.resetForLaunch();
+      expect(session.consoleCursor, (generation: 2, lines: 0));
+    });
+
+    test('world loading follows reported console output and resets on launch', () {
+      final ServerSession session = ServerSession()
+        ..appendConsole('[Server thread/INFO]: Starting Minecraft\n')
+        ..appendConsole('[Server thread/INFO]: Prepar');
+      expect(session.hasReportedWorldLoading, isFalse);
+
+      session.appendConsole('ing level "world"\n');
+      expect(session.hasReportedWorldLoading, isTrue);
+      session.resetForLaunch();
+      expect(session.hasReportedWorldLoading, isFalse);
     });
   });
 
